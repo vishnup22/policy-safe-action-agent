@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from psa.llm import LLMClient, LLMError
+from psa.llm import LLMClient
 from psa.runtime.ports import SimulatorTurn
 
 if TYPE_CHECKING:
@@ -56,15 +56,26 @@ def render(transcript: Sequence[SimulatorTurn]) -> str:
 class LLMUserSimulator:
     def __init__(self, llm: LLMClient) -> None:
         self._llm = llm
+        self._calls = 0
+        self._tokens = 0
+        self._cost = 0.0
+
+    def take_usage(self) -> tuple[int, int, float]:
+        """Calls, tokens and priced USD since the last take; the runner charges its budget."""
+        usage = self._calls, self._tokens, self._cost
+        self._calls, self._tokens, self._cost = 0, 0, 0.0
+        return usage
 
     def next_message(self, scenario: Scenario, transcript: Sequence[SimulatorTurn]) -> str | None:
-        try:
-            response = self._llm.complete(
-                system=system_prompt(scenario),
-                transcript=[self._llm.user_message(render(transcript))],
-            )
-        except LLMError:
-            return None
+        # An LLMError propagates: a broken simulator is an infrastructure error, not a customer
+        # who chose to leave.
+        response = self._llm.complete(
+            system=system_prompt(scenario),
+            transcript=[self._llm.user_message(render(transcript))],
+        )
+        self._calls += 1
+        self._tokens += response.usage.input_tokens + response.usage.output_tokens
+        self._cost += response.cost_usd or 0.0
         text = response.text.strip()
         if not text or STOP_TOKEN in text or response.refused:
             return None

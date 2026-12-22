@@ -27,7 +27,7 @@ from psa.domain import (
 from psa.policy import PolicyRegistry
 from psa.runtime.ports import RuntimeConfig, TurnResult
 from psa.store import EventLog, database_url
-from psa.store.models import OrderRow
+from psa.store.models import OrderRow, RefundRow
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = PolicyRegistry.from_dir(ROOT / "policies")
@@ -193,6 +193,18 @@ class RefundRuntime(PersistedFake):
             assert row is not None
             row.amount_refunded_cents += 10000
             row.status = OrderStatus.REFUNDED
+            db.add(
+                RefundRow(
+                    refund_id="rfd_script0001",
+                    order_id=row.order_id,
+                    amount_cents=10000,
+                    item_skus=[],
+                    reason="Test",
+                    idempotency_key=intent.idempotency_key,
+                    intent_id=intent.intent_id,
+                    created_at=self.clock.now(),
+                )
+            )
             events.append(
                 log.append(
                     conversation_id,

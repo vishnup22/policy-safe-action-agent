@@ -375,9 +375,15 @@
         "approval_resolved",
         "action_executed",
         "action_failed",
+        "action_shadowed",
         "follow_up_scheduled",
         "follow_up_fired",
-        "conversation_ended"
+        "conversation_ended",
+        "run_started",
+        "run_completed",
+        "task_delegated",
+        "task_completed",
+        "option_selected"
       ],
       "title": "EventType",
       "type": "string"

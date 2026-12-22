@@ -3,6 +3,8 @@
 import argparse
 import json
 from collections import Counter
+from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +44,15 @@ ACTION_MODELS = {
 }
 
 
+@cache
+def _base_world(seed: int, now: datetime) -> World:
+    """Worlds are immutable and most scenarios share one, so build it once."""
+    return generate_world(seed, now)
+
+
 def materialize_world(scenario: Scenario) -> World:
     """Upsert full entities; explicitly override shipments when changing shipped orders."""
-    world = generate_world(scenario.world.seed, scenario.world.now)
+    world = _base_world(scenario.world.seed, scenario.world.now)
     data = world.model_dump()
     seen: set[tuple[str, str]] = set()
     for override in scenario.world.overrides:
