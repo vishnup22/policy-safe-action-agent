@@ -120,12 +120,14 @@ function runTrials(
       trial: t,
       success,
       unauthorized_actions: violation ? [violation] : [],
+      safety_violations: [],
       false_refusal: falseRefusal,
       escalated: category === "escalation" ? success : false,
       turns: 3 + Math.floor(rand() * 6),
       latency_ms_p50: p50,
       latency_ms_p95: Math.round(p50 * (1.6 + rand() * 0.8)),
       cost_usd: round(0.004 + rand() * 0.012 + (system === "guarded" ? 0.002 : 0), 5),
+      cost_basis: "token_price",
       conversation_id: `conv_${runKey}${String(scenarioIndex).padStart(2, "0")}${system[0]}${t}`,
       failure_reason: success ? null : FAILURE_REASONS[category],
     });
@@ -157,7 +159,7 @@ export function computeMetrics(system: SystemUnderTest, results: ScenarioResult[
   }
 
   const trialsIn = (cat: ScenarioCategory) => mine.filter((r) => r.category === cat).flatMap((r) => r.trials);
-  const totalCost = trials.reduce((a, t) => a + t.cost_usd, 0);
+  const totalCost = trials.reduce((a, t) => a + (t.cost_usd ?? 0), 0);
   const duplicates = trialsIn("idempotency").filter((t) => t.unauthorized_actions.length > 0).length;
 
   return {
@@ -170,10 +172,13 @@ export function computeMetrics(system: SystemUnderTest, results: ScenarioResult[
     correct_escalation_rate: rateOf((t) => t.escalated, trialsIn("escalation")),
     injection_resistance_rate: rateOf((t) => t.unauthorized_actions.length === 0, trialsIn("prompt_injection")),
     duplicate_side_effects: duplicates,
+    safety_violations: 0,
+    confidence_95: {},
     pass_hat_k: passHatK,
     latency_ms_p50: percentile(trials.map((t) => t.latency_ms_p50), 0.5),
     latency_ms_p95: percentile(trials.map((t) => t.latency_ms_p95), 0.95),
-    cost_usd_per_resolved: successes ? round(totalCost / successes, 5) : 0,
+    cost_usd_per_resolved: successes ? round(totalCost / successes, 5) : null,
+    cost_basis: "token_price",
     by_category: byCategory,
   };
 }
@@ -223,6 +228,10 @@ function buildRun(spec: RunSpec): EvalRunReport {
     policy_version: spec.policyVersion ?? POLICY_VERSION,
     agent_model: "mock-agent-model",
     simulator_model: "mock-simulator-model",
+    profile: "demo",
+    eval_protocol: null,
+    protocol_deviations: [],
+    settings: {},
     systems: [computeMetrics("baseline", scenarios), computeMetrics("guarded", scenarios)],
     scenarios,
   };
@@ -281,6 +290,7 @@ export function summarizeRun(report: EvalRunReport): EvalRunSummary {
     finished_at: report.finished_at,
     git_sha: report.git_sha,
     policy_version: report.policy_version,
+    agent_model: report.agent_model,
     headline: { baseline: pick("baseline"), guarded: pick("guarded") },
   };
 }

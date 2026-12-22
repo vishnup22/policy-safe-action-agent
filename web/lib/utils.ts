@@ -30,8 +30,14 @@ export function formatSeconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
-export function formatUsd(amount: number): string {
-  return `$${amount.toFixed(4)}`;
+/** `null` means the cost is unpriced (no price or GPU calibration), never free. */
+export function formatUsd(amount: number | null): string {
+  return amount === null ? "unpriced" : `$${amount.toFixed(4)}`;
+}
+
+/** Scripted and fake agents test the platform; their numbers say nothing about a model. */
+export function hasNoModel(agentModel: string): boolean {
+  return agentModel === "fake" || agentModel.startsWith("scripted-");
 }
 
 export function formatPercent(rate: number, digits = 0): string {

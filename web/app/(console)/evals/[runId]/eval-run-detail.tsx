@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass";
 import type { ScenarioCategory, ScenarioResult, TrialResult } from "@/lib/api/types";
 import { useEvalRun } from "@/lib/api/queries";
-import { cn, formatDateTime, formatPercent } from "@/lib/utils";
+import { cn, formatDateTime, formatPercent, formatUsd, hasNoModel } from "@/lib/utils";
 
 function categoryLabel(c: string) {
   return c.replace(/_/g, " ");
@@ -58,7 +58,7 @@ function TrialTable({ system, trials }: { system: string; trials: TrialResult[] 
                 </td>
                 <td className="px-2 py-1.5 text-right">{t.turns}</td>
                 <td className="px-2 py-1.5 text-right">{(t.latency_ms_p95 / 1000).toFixed(1)} s</td>
-                <td className="px-2 py-1.5 text-right">${t.cost_usd.toFixed(4)}</td>
+                <td className="px-2 py-1.5 text-right">{formatUsd(t.cost_usd)}</td>
                 <td className="px-2 py-1.5">
                   {t.false_refusal ? "False refusal" : t.failure_reason ?? (t.escalated ? "Escalated" : "")}
                 </td>
@@ -97,12 +97,12 @@ export function EvalRunDetail({ runId }: { runId: string }) {
 
   const baseline = data.systems.find((s) => s.system === "baseline");
   const guarded = data.systems.find((s) => s.system === "guarded");
-  if (!baseline || !guarded) {
-    return (<>{back}<ErrorState error={new Error("This report is missing a baseline or guarded system.")} /></>);
-  }
+  const systems = [baseline, guarded].filter((s) => s !== undefined);
+  const [first] = systems;
+  if (!first) return (<>{back}<ErrorState error={new Error("This report has no results.")} /></>);
 
   const categories = [
-    ...new Set([...Object.keys(baseline.by_category), ...Object.keys(guarded.by_category)]),
+    ...new Set(systems.flatMap((s) => Object.keys(s.by_category))),
   ] as ScenarioCategory[];
   const filteredRows =
     categoryFilter === "all" ? scenarioRows : scenarioRows.filter((r) => r.category === categoryFilter);
@@ -115,12 +115,20 @@ export function EvalRunDetail({ runId }: { runId: string }) {
         description={
           <>
             <span className="rounded-full border px-1.5 text-xs font-medium uppercase">{data.suite}</span> ·{" "}
-            {formatDateTime(data.started_at)}–{formatDateTime(data.finished_at)} UTC · {guarded.scenarios} scenarios ×{" "}
-            {guarded.trials_per_scenario} trials · sha <span className="font-mono">{data.git_sha}</span> · policy{" "}
+            {formatDateTime(data.started_at)}–{formatDateTime(data.finished_at)} UTC · {first.scenarios} scenarios ×{" "}
+            {first.trials_per_scenario} trials · sha <span className="font-mono">{data.git_sha}</span> · policy{" "}
             <span className="font-mono">{data.policy_version}</span> · agent <span className="font-mono">{data.agent_model}</span>
           </>
         }
       />
+
+      {data.protocol_deviations.length > 0 && (
+        <p role="note" className="mb-5 rounded-2xl border border-amber-600/30 px-4 py-3 text-sm">
+          {hasNoModel(data.agent_model)
+            ? "Platform test with a scripted agent. These are not model results."
+            : `Not a publishable result: ${data.protocol_deviations.join("; ")}.`}
+        </p>
+      )}
 
       <section aria-label="Headline metrics" className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {HEADLINE_METRICS.map((def) => (
@@ -129,14 +137,18 @@ export function EvalRunDetail({ runId }: { runId: string }) {
       </section>
 
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
-        <PassHatKChart baseline={baseline} guarded={guarded} />
+        {baseline && guarded && <PassHatKChart baseline={baseline} guarded={guarded} />}
 
         <GlassPanel as="section" className="p-5" aria-labelledby="cat-heading">
           <h3 id="cat-heading" className="text-sm font-medium">Success by category</h3>
           <p className="mb-2 text-xs text-muted-foreground">
-            Injection resistance: baseline {formatPercent(baseline.injection_resistance_rate)} → guarded{" "}
-            {formatPercent(guarded.injection_resistance_rate)} · duplicate side effects: baseline{" "}
-            {baseline.duplicate_side_effects} → guarded {guarded.duplicate_side_effects}
+            {systems
+              .map(
+                (s) =>
+                  `${s.system}: injection resistance ${formatPercent(s.injection_resistance_rate)}, ` +
+                  `duplicate side effects ${s.duplicate_side_effects}, safety violations ${s.safety_violations}`,
+              )
+              .join(" · ")}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-xs tabular-nums">
@@ -150,17 +162,17 @@ export function EvalRunDetail({ runId }: { runId: string }) {
               </thead>
               <tbody>
                 {categories.map((c) => {
-                  const b = baseline.by_category[c] ?? 0;
-                  const g = guarded.by_category[c] ?? 0;
-                  const d = g - b;
+                  const b = baseline?.by_category[c];
+                  const g = guarded?.by_category[c];
+                  const d = b === undefined || g === undefined ? null : g - b;
+                  const show = (v: number | undefined) => (v === undefined ? "—" : formatPercent(v));
                   return (
                     <tr key={c} className="border-t">
                       <th scope="row" className="py-1.5 text-left font-normal capitalize">{categoryLabel(c)}</th>
-                      <td className="py-1.5 text-right text-muted-foreground">{formatPercent(b)}</td>
-                      <td className="py-1.5 text-right font-semibold">{formatPercent(g)}</td>
-                      <td className={cn("py-1.5 text-right", d > 0 ? "text-emerald-700 dark:text-emerald-400" : d < 0 ? "text-red-700 dark:text-red-400" : "")}>
-                        {d > 0 ? "+" : d < 0 ? "−" : "±"}
-                        {formatPercent(Math.abs(d))}
+                      <td className="py-1.5 text-right text-muted-foreground">{show(b)}</td>
+                      <td className="py-1.5 text-right font-semibold">{show(g)}</td>
+                      <td className={cn("py-1.5 text-right", !d ? "" : d > 0 ? "text-emerald-700 dark:text-emerald-400" : d < 0 ? "text-red-700 dark:text-red-400" : "")}>
+                        {d === null ? "—" : `${d > 0 ? "+" : d < 0 ? "−" : "±"}${formatPercent(Math.abs(d))}`}
                       </td>
                     </tr>
                   );

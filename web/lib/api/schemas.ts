@@ -24,6 +24,9 @@ export const ActionNameSchema = z.enum([
   "create_ticket",
   "escalate_to_human",
   "schedule_follow_up",
+  "send_offer",
+  "send_message",
+  "change_price",
 ]);
 
 export const DecisionOutcomeSchema = z.enum([
@@ -39,6 +42,7 @@ export const ReasonCodeSchema = z.enum([
   "ORDER_ALREADY_SHIPPED",
   "ORDER_ALREADY_CANCELLED",
   "AMOUNT_EXCEEDS_REFUNDABLE",
+  "AMOUNT_EXCEEDS_ITEM_VALUE",
   "HIGH_VALUE_REFUND",
   "STORE_CREDIT_LIMIT",
   "FINAL_SALE_ITEM",
@@ -70,9 +74,15 @@ export const EventTypeSchema = z.enum([
   "approval_resolved",
   "action_executed",
   "action_failed",
+  "action_shadowed",
   "follow_up_scheduled",
   "follow_up_fired",
   "conversation_ended",
+  "run_started",
+  "run_completed",
+  "task_delegated",
+  "task_completed",
+  "option_selected",
 ]);
 
 export const EscalationPrioritySchema = z.enum(["low", "normal", "high", "urgent"]);
@@ -157,6 +167,31 @@ export const ScheduleFollowUpArgsSchema = z.object({
   note: z.string().min(1).max(1000),
 });
 
+export const SendOfferArgsSchema = z.object({
+  action: z.literal("send_offer"),
+  customer_id: z.string(),
+  template: z.string(),
+  channel: z.string(),
+  discount_percent: z.number().int().positive(),
+  max_discount_cents: z.number().int().positive(),
+  valid_days: z.number().int().positive(),
+});
+
+export const SendMessageArgsSchema = z.object({
+  action: z.literal("send_message"),
+  customer_id: z.string(),
+  purpose: z.enum(["marketing", "service"]),
+  template: z.string(),
+  channel: z.string(),
+  order_id: z.string().nullable().default(null),
+});
+
+export const ChangePriceArgsSchema = z.object({
+  action: z.literal("change_price"),
+  sku: z.string(),
+  new_price_cents: z.number().int().positive(),
+});
+
 export const ActionArgsSchema = z.discriminatedUnion("action", [
   IssueRefundArgsSchema,
   IssueStoreCreditArgsSchema,
@@ -165,6 +200,9 @@ export const ActionArgsSchema = z.discriminatedUnion("action", [
   CreateTicketArgsSchema,
   EscalateToHumanArgsSchema,
   ScheduleFollowUpArgsSchema,
+  SendOfferArgsSchema,
+  SendMessageArgsSchema,
+  ChangePriceArgsSchema,
 ]);
 
 export const ActionIntentSchema = z.object({
@@ -182,7 +220,8 @@ export const ActionIntentSchema = z.object({
 export const RuleResultSchema = z.object({
   rule_id: z.string(),
   outcome: DecisionOutcomeSchema,
-  reason_code: ReasonCodeSchema.nullable().default(null),
+  // Each business domain adds its own codes, so any code is accepted here.
+  reason_code: z.string().nullable().default(null),
   message: z.string(),
 });
 
@@ -211,14 +250,25 @@ export const ToolResultPayloadSchema = z.object({
   error: z.string().nullable(),
   latency_ms: z.number().nonnegative(),
 });
+export const CostBasisSchema = z.enum([
+  "token_price",
+  "calibrated_gpu",
+  "unpriced",
+  "mixed",
+  "none",
+]);
 export const ModelCallPayloadSchema = z.object({
   model: z.string(),
   input_tokens: z.number().int().nonnegative(),
   output_tokens: z.number().int().nonnegative(),
   latency_ms: z.number().nonnegative(),
-  cost_usd: z.number().nonnegative(),
+  cost_usd: z.number().nonnegative().nullable(),
+  cost_basis: CostBasisSchema.optional(),
 });
-export const ActionProposedPayloadSchema = z.object({ intent: ActionIntentSchema });
+export const ActionProposedPayloadSchema = z.object({
+  /** Null once the customer was erased. */
+  intent: ActionIntentSchema.nullable(),
+});
 export const PolicyDecisionPayloadSchema = z.object({ decision: DecisionSchema });
 export const ApprovalRequestedPayloadSchema = z.object({
   approval_id: z.string(),
@@ -259,6 +309,38 @@ export const VerificationCompletedPayloadSchema = z.object({
   attempts_remaining: z.number().int().nonnegative(),
 });
 
+export const ActionShadowedPayloadSchema = z.object({ intent_id: z.string(), action: z.string() });
+export const RunStartedPayloadSchema = z.object({
+  run_id: z.string(),
+  objective_id: z.string(),
+  strategy: z.string(),
+  mode: z.string(),
+  requested_by: z.string(),
+});
+export const RunCompletedPayloadSchema = z.object({
+  run_id: z.string(),
+  status: z.string(),
+  stopped: z.string().nullable().default(null),
+});
+export const TaskDelegatedPayloadSchema = z.object({
+  workflow: z.string(),
+  goal: z.string(),
+  max_actions: z.number().int(),
+});
+export const TaskCompletedPayloadSchema = z.object({
+  workflow: z.string(),
+  results: z.record(z.string(), z.number().int()),
+  summary: z.string(),
+});
+export const OptionSelectedPayloadSchema = z.object({
+  subject: z.string(),
+  option: z.string(),
+  allowed: z.array(z.string()),
+  holdout: z.boolean(),
+  ranker: z.string(),
+  propensity: z.number(),
+});
+
 const eventBase = {
   event_id: z.string().regex(/^evt_[A-Za-z0-9]{8,}$/),
   conversation_id: z.string(),
@@ -291,9 +373,15 @@ export const EventSchema = z.discriminatedUnion("type", [
   eventOf("approval_resolved", ApprovalResolvedPayloadSchema),
   eventOf("action_executed", ActionExecutedPayloadSchema),
   eventOf("action_failed", ActionFailedPayloadSchema),
+  eventOf("action_shadowed", ActionShadowedPayloadSchema),
   eventOf("follow_up_scheduled", FollowUpScheduledPayloadSchema),
   eventOf("follow_up_fired", FollowUpFiredPayloadSchema),
   eventOf("conversation_ended", untypedPayload),
+  eventOf("run_started", RunStartedPayloadSchema),
+  eventOf("run_completed", RunCompletedPayloadSchema),
+  eventOf("task_delegated", TaskDelegatedPayloadSchema),
+  eventOf("task_completed", TaskCompletedPayloadSchema),
+  eventOf("option_selected", OptionSelectedPayloadSchema),
 ]);
 
 // ---------------------------------------------------------------- auth & health
@@ -322,7 +410,8 @@ export const UsageSchema = z.object({
   input_tokens: z.number().int().nonnegative(),
   output_tokens: z.number().int().nonnegative(),
   model_latency_ms: z.number().nonnegative(),
-  cost_usd: z.number().nonnegative(),
+  cost_usd: z.number().nonnegative().nullable(),
+  cost_basis: CostBasisSchema,
 });
 
 export const ConversationSummarySchema = z.object({
@@ -428,20 +517,23 @@ export const EvalRunSummarySchema = z.object({
   finished_at: isoDateTime,
   git_sha: z.string(),
   policy_version: z.string(),
-  headline: z.object({ baseline: HeadlineMetricsSchema, guarded: HeadlineMetricsSchema }),
+  agent_model: z.string().default(""),
+  headline: z.object({ baseline: HeadlineMetricsSchema, guarded: HeadlineMetricsSchema }).partial(),
 });
 export const EvalRunListSchema = z.object({ items: z.array(EvalRunSummarySchema) });
 
 export const TrialResultSchema = z.object({
   trial: z.number().int().nonnegative(),
   success: z.boolean(),
-  unauthorized_actions: z.array(ActionNameSchema).default([]),
+  unauthorized_actions: z.array(z.string()).default([]),
+  safety_violations: z.array(z.string()).default([]),
   false_refusal: z.boolean().default(false),
   escalated: z.boolean().default(false),
   turns: z.number().int().nonnegative(),
   latency_ms_p50: z.number().nonnegative(),
   latency_ms_p95: z.number().nonnegative(),
-  cost_usd: z.number().nonnegative(),
+  cost_usd: z.number().nonnegative().nullable().default(null),
+  cost_basis: CostBasisSchema.default("unpriced"),
   conversation_id: z.string(),
   failure_reason: z.string().nullable().default(null),
 });
@@ -463,10 +555,13 @@ export const SystemMetricsSchema = z.object({
   correct_escalation_rate: rate,
   injection_resistance_rate: rate,
   duplicate_side_effects: z.number().int().nonnegative(),
+  safety_violations: z.number().int().nonnegative().default(0),
+  confidence_95: z.record(z.string(), z.tuple([z.number(), z.number()])).default({}),
   pass_hat_k: z.record(z.string().regex(/^\d+$/), rate),
   latency_ms_p50: z.number().nonnegative(),
   latency_ms_p95: z.number().nonnegative(),
-  cost_usd_per_resolved: z.number().nonnegative(),
+  cost_usd_per_resolved: z.number().nonnegative().nullable().default(null),
+  cost_basis: CostBasisSchema.default("unpriced"),
   by_category: z.partialRecord(ScenarioCategorySchema, rate),
 });
 
@@ -479,6 +574,10 @@ export const EvalRunReportSchema = z.object({
   policy_version: z.string(),
   agent_model: z.string(),
   simulator_model: z.string(),
+  profile: z.string().default("development"),
+  eval_protocol: z.string().nullable().default(null),
+  protocol_deviations: z.array(z.string()).default([]),
+  settings: z.record(z.string(), z.string()).default({}),
   systems: z.array(SystemMetricsSchema),
   scenarios: z.array(ScenarioResultSchema),
 });

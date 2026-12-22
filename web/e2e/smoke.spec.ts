@@ -31,7 +31,7 @@ async function clickAndWait(page: Page, link: Locator) {
   if (href) await page.waitForURL((url) => url.pathname + url.search === href);
 }
 
-async function goTo(page: Page, label: "Chat" | "Conversations" | "Policies" | "Approvals" | "Evals") {
+async function goTo(page: Page, label: "Business" | "Chat" | "Conversations" | "Policies" | "Approvals" | "Evals" | "Settings") {
   const isMobile = (page.viewportSize()?.width ?? 1440) < 768;
   if (isMobile) {
     await page.getByRole("button", { name: "Open navigation" }).click();
@@ -236,6 +236,29 @@ test.describe("console (mock mode)", () => {
     await expect(detail.getByRole("note")).toContainText(/Due .+ UTC/);
     await expectNoHorizontalOverflow(page);
 
+    expect(errors).toEqual([]);
+  });
+
+  test("business: objective → run → every step, then controls", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page, "/business");
+    await expect(page.getByRole("region", { name: "Key figures" })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await clickAndWait(page, page.getByRole("link", { name: /Bring lapsed customers back/ }));
+    await expect(page.getByRole("region", { name: "Effect" })).toContainText("not a business result");
+    await page.getByRole("button", { name: "Run now" }).click();
+    await expect(page.getByText(/12 would have been done/)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await goTo(page, "Settings");
+    await page.reload(); // the session must survive it
+    await expect(page.getByRole("region", { name: "Access log" })).toBeVisible();
+    await page.getByLabel("What the business may do on its own").selectOption("off");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByText("Settings saved")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await goTo(page, "Business");
+    await expect(page.getByText("Autonomy off")).toBeVisible();
     expect(errors).toEqual([]);
   });
 

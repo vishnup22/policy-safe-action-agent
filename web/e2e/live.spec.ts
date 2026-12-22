@@ -41,7 +41,7 @@ test("console pages load real data from the API", async ({ page }) => {
   await expect(page.getByText(/couldn.t load|something went wrong/i)).toHaveCount(0);
 
   await page.goto("/evals");
-  const run = page.getByRole("link", { name: /live-check|run_/ }).first();
+  const run = page.locator('main a[href^="/evals/"]').first(); // run IDs are free-form
   await expect(run).toBeVisible();
   await run.click();
   await expect(page.getByRole("region", { name: "Unauthorized action rate" })).toBeVisible();
@@ -79,4 +79,28 @@ test("a bad token is dropped and sends the user to login", async ({ page }) => {
   await page.goto("/approvals");
   await page.waitForURL(/\/login/);
   expect(await page.evaluate(() => sessionStorage.getItem("psa.session"))).toBeNull();
+});
+
+test("business and settings work against the API", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page, "/business");
+  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("$");
+  const name = `Live check ${Date.now()}`;
+  await page.getByRole("button", { name: "New objective" }).click();
+  await page.getByLabel("What should improve?").fill(name);
+  await page.getByRole("checkbox", { name: /retention/i }).check();
+  await page.getByRole("button", { name: "Create objective" }).click();
+  await expect(page.getByText(name)).toBeVisible();
+
+  await page.goto("/settings");
+  await page.getByLabel("What the business may do on its own").selectOption("shadow");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Access log" })).toContainText("controls");
+
+  await page.goto("/business");
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByRole("list", { name: "Runs" })).toContainText("would have been done", { timeout: 30_000 });
+  expect(errors).toEqual([]);
 });

@@ -111,6 +111,7 @@ export class ConversationBuilder {
         output_tokens: outputTokens,
         latency_ms: latencyMs,
         cost_usd: Number(((inputTokens * 3 + outputTokens * 15) / 1_000_000).toFixed(6)),
+        cost_basis: "token_price",
       },
       { advanceMs: latencyMs },
     );

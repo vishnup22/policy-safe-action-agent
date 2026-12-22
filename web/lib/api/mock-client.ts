@@ -14,6 +14,8 @@ import {
   type StoryId,
   type TurnResult,
 } from "./mock/stories";
+import { MockBusiness } from "./mock/business";
+import type { CallOptions, RouteName, RouteResult } from "./routes";
 import * as s from "./schemas";
 import type {
   Approval,
@@ -79,6 +81,8 @@ export class MockClient implements ApiClient {
     this.evalRuns = buildEvalRuns();
   }
 
+  private readonly business = new MockBusiness();
+
   private async delay(): Promise<void> {
     const [min, max] = this.latency;
     if (max <= 0) return;
@@ -105,8 +109,14 @@ export class MockClient implements ApiClient {
     }
     return s.LoginResponseSchema.parse({
       token: this.nextId("mocktok"),
-      expires_at: iso(Date.parse(CHAT_EPOCH) + DAY),
+      // Real time, unlike the mock world: a reload checks it against the browser clock.
+      expires_at: iso(Date.now() + DAY),
     });
+  }
+
+  async call<N extends RouteName>(name: N, options?: CallOptions): Promise<RouteResult<N>> {
+    await this.delay();
+    return this.business.call(name, options);
   }
 
   async health() {
