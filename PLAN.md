@@ -1155,7 +1155,7 @@ Three things changed from r3. The Shopify adapter came before agent hierarchies 
 
 | Milestone | Reached when | Status |
 |---|---|---|
-| **E1 Safe platform** | Both scripted suites pass the gate, and concurrency, crash and tenancy tests pass | REACHED 2026-12-21 (local; CI has not run yet) |
+| **E1 Safe platform** | Both scripted suites pass the gate, and concurrency, crash and tenancy tests pass | REACHED 2026-12-21 (local and CI, PR #50) |
 | **E2 Model evidence** | A publishable run ([docs/eval-protocol.md](docs/eval-protocol.md)): guarded has no violations, and false refusals are at most 5 points above the baseline | NOT STARTED |
 | **E3 Live integration** | Refund, cancellation, address change, duplicate webhook and lost answer all confirmed on a development store | NOT STARTED |
 | **E4 Pilot** | One merchant, in shadow mode first, with AC-05 and AC-09 passed | NOT STARTED |
@@ -2535,7 +2535,7 @@ Implementation status: NOT STARTED, IN PROGRESS, BLOCKED (state the blocker; a m
 | Grants; single path to every side effect | Tested | `tests/executor/`, architecture test |
 | Idempotency, crash recovery, reconciliation | Tested (simulated provider) | `tests/executor/test_safe_execution.py` |
 | Resource locks, cumulative and rolling limits | Tested | `tests/executor/test_controls.py`, `evals/load.py` |
-| Unguarded execution kept out of production | Tested | Production image checked locally; CI step added |
+| Unguarded execution kept out of production | Tested | Production image checked locally and in CI |
 | Approvals with re-check; identity verification | Tested | `tests/agent/`, `tests/verification/` |
 | Event log, decision replay | Tested | `tests/store/`, `tests/policy/` |
 | Encryption, erasure, retention, opt-out | Tested | `tests/store/test_vault.py`, `tests/api/test_business.py` |
@@ -2634,9 +2634,9 @@ Newest first. Template:
 ```
 
 ### 2026-12-21 — Roadmap A–I implemented
-- Branch / PR: `eval/p00-wp1-eval-infra`, stacked on `docs/plan-r2-ac00` (PR #49). It holds all nine phases, against the usual one-work-package rule, because the owner approved building them in one pass.
+- Branch / PR: `eval/p00-wp1-eval-infra` → `dev` (PR #50), which includes the commit from PR #49. It holds all nine phases, against the usual one-work-package rule, because the owner approved building them in one pass.
 - Changes: see §15.0. Execution defects N1–N9 from the 2026-12-21 audit are fixed, each with a regression test.
-- Tests (local, Windows, Postgres 16): `uv run pytest` in five parallel shards → 1,011 passed, 2 skipped by default (a live-model test and an opt-in load test; the load test passes with `RUN_LOAD=1`), 0 failed. pyright 0 errors; ruff clean. Web: 188 unit tests, 23 browser tests on mock data at 375 and 1440 px, 10 browser tests against the Docker images. Backup restore drill passed. CI has not run on this branch yet.
+- Tests (local, Windows, Postgres 16): `uv run pytest` in five parallel shards → 1,011 passed, 2 skipped by default (a live-model test and an opt-in load test; the load test passes with `RUN_LOAD=1`), 0 failed. pyright 0 errors; ruff clean. Web: 188 unit tests, 23 browser tests on mock data at 375 and 1440 px, 10 browser tests against the Docker images. Backup restore drill passed. CI passed on PR #50: Python, Web, Docker and both safety suites.
 - Load: `python -m evals.load --conversations 50 --turns 3 --workers 8` → 252 requests, p95 205 ms, with scripted agents and no model latency.
 - Evals (scripted agents, guarded only, 161 scenarios, 1 trial; **platform tests, not model results**): rule-following agent 161/161 success; both that agent and the attacker 0 unauthorized actions, 0 safety violations, 0 duplicate effects. A second run of each matched its baseline and passed the gate. Before the fixes, the attacker got the same refund paid twice in 13 trials.
 - Ranker comparison (synthetic customers, 20 seeds, margin per customer against fixed rules, 95% intervals): where discounts help, −0.19 to −0.08 at 1,000 customers and −0.06 to +0.07 at 5,000; where they don't, +0.28 to +0.37 and +0.46 to +0.60. No choice outside the allowed set.
