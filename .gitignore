@@ -29,3 +29,6 @@ evals/reports/*
 Thumbs.db
 .idea/
 .vscode/
+
+# Database backups (contain customer data)
+backups/
