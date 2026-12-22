@@ -1,3 +1,4 @@
+import { hasNoModel } from "@/lib/utils";
 import type { ApiClient } from "@/lib/api/client";
 import { LazyClient } from "@/lib/api/lazy-client";
 import type { Approval, EvalRunReport, Event, PolicyDetail, SystemMetrics } from "@/lib/api/types";
@@ -31,7 +32,10 @@ export const PREVIEW_CONVERSATION_ID = "conv_h7nj3c5t";
 
 async function latestReport(client: ApiClient): Promise<LandingResults | null> {
   const { items } = await client.listEvalRuns({ limit: 20 });
-  const latest = [...items].sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
+  // Only a run that compares both systems on a real model belongs on a public page.
+  const latest = items
+    .filter((r) => r.headline.baseline && r.headline.guarded && !hasNoModel(r.agent_model))
+    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
   if (!latest) return null;
   const report = await client.getEvalRun(latest.run_id);
   const baseline = report.systems.find((s) => s.system === "baseline");

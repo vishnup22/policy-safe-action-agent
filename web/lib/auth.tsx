@@ -75,7 +75,7 @@ interface AuthValue {
   ready: boolean;
   /** True after the API rejected the stored token, until the next successful login. */
   sessionExpired: boolean;
-  login: (passcode: string) => Promise<void>;
+  login: (secret: string, username?: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -106,8 +106,8 @@ export function AuthProvider({ children, client }: { children: ReactNode; client
   }, [store]);
 
   const login = useCallback(
-    async (passcode: string) => {
-      const res = await api.login(passcode);
+    async (secret: string, username?: string) => {
+      const res = await api.login(secret, username);
       setSessionExpired(false);
       store.write({ token: res.token, expires_at: res.expires_at });
     },

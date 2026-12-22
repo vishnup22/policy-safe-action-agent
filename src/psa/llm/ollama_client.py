@@ -17,6 +17,7 @@ import httpx
 
 from psa.llm.client import LLMError
 from psa.llm.openai_compat import RETRYABLE_STATUS, TOOL_BATCH
+from psa.llm.pricing import call_cost
 from psa.llm.types import ModelResponse, NativeMessage, ToolCall, ToolOutput, ToolSpec, Usage
 
 DEFAULT_URL = "http://localhost:11434"
@@ -176,13 +177,16 @@ class OllamaClient:
             input_tokens=int(data.get("prompt_eval_count") or 0),
             output_tokens=int(data.get("eval_count") or 0),
         )
+        served_by = str(data.get("model") or self._model)
+        cost = call_cost("ollama", served_by, usage)
         return ModelResponse(
             text=str(message.get("content") or "").strip(),
             tool_calls=tuple(calls),
             stop_reason=str(data.get("done_reason") or ("tool_calls" if calls else "stop")),
             usage=usage,
-            model=str(data.get("model") or self._model),
+            model=served_by,
             latency_ms=latency_ms,
-            cost_usd=0.0,
+            cost_usd=cost.usd,
+            cost_basis=cost.basis,
             assistant_message=assistant,
         )

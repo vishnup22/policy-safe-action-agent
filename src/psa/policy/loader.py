@@ -15,8 +15,8 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from psa.domain import ActionName
-from psa.policy.facts import FACTS, FactSpec, FactType
+from psa.core.registry import DomainPack, domain_pack
+from psa.policy.facts import FactSpec, FactType
 from psa.policy.schema import (
     MAX_CONDITION_DEPTH,
     MEMBERSHIP_OPS,
@@ -93,18 +93,19 @@ def _predicates(cond: Condition, loc: str) -> Iterator[tuple[Predicate, str]]:
 @dataclass
 class _Checker:
     path: str
+    pack: DomainPack
     issues: list[PolicyIssue] = field(default_factory=list[PolicyIssue])
 
     def add(self, rule: Rule | None, loc: str, message: str) -> None:
         self.issues.append(PolicyIssue(self.path, rule.id if rule else None, loc, message))
 
     def fact(self, rule: Rule, name: str, loc: str) -> FactSpec | None:
-        spec = FACTS.get(name)
+        spec = self.pack.facts.get(name)
         if spec is None:
             self.add(rule, loc, f"unknown fact '{name}'")
             return None
         if spec.actions is not None:
-            unsupported = sorted(a.value for a in rule.applies_to if a not in spec.actions)
+            unsupported = sorted(a for a in rule.applies_to if a not in spec.actions)
             if unsupported:
                 self.add(
                     rule,
@@ -170,9 +171,15 @@ class _Checker:
             seen.add(rule.id)
             if len(set(rule.applies_to)) != len(rule.applies_to):
                 self.add(rule, "applies_to", "duplicate action")
+            for index, action in enumerate(rule.applies_to):
+                if action not in self.pack.actions:
+                    self.add(rule, f"applies_to.{index}", f"unknown action '{action}'")
+            for branch, outcome in (("then", rule.then), ("else", rule.else_)):
+                if outcome.reason is not None and outcome.reason not in self.pack.reason_codes:
+                    self.add(rule, f"{branch}.reason", f"unknown reason code '{outcome.reason}'")
             self.rule(rule)
         covered = {action for rule in policy.rules for action in rule.applies_to}
-        for action in ActionName:
+        for action in self.pack.actions:
             if action not in covered:
                 self.add(
                     None,
@@ -182,7 +189,11 @@ class _Checker:
 
 
 def validate_policy(policy: PolicySet, path: str = "<memory>") -> list[PolicyIssue]:
-    checker = _Checker(path)
+    try:
+        pack = domain_pack(policy.domain)
+    except KeyError:
+        return [PolicyIssue(path, None, "domain", f"unknown domain '{policy.domain}'")]
+    checker = _Checker(path, pack)
     checker.policy(policy)
     return checker.issues
 

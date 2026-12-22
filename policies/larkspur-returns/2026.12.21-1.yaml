@@ -1,0 +1,271 @@
+# Larkspur Goods - customer-service action policy, 2026.12.21-1.
+#
+# Changes from 2026.11.21-1 (30-day window; that file is unchanged):
+#   - REFUND_HIGH_VALUE counts everything refunded on the order, so a large refund can't be
+#     split into parts below $200.
+#   - REFUND_ITEM_VALUE limits a refund to what the named items cost, and never pays out the
+#     value of final-sale items or gift cards.
+#   - REFUND_REPEATED sends a second refund of the same amount for the same items to review.
+#
+# Evaluation semantics are described in 2026.11.21-1.yaml and src/psa/policy/engine.py.
+schema_version: 1
+policy_set: larkspur-returns
+version: "2026.12.21-1"
+description: Refunds, store credit, cancellations, address changes, tickets, escalations, follow-ups.
+
+rules:
+  # ---------------------------------------------------------------- identity & ownership
+  - id: IDENTITY_VERIFIED
+    description: Money movements and order changes require a verified identity
+    applies_to: [issue_refund, issue_store_credit, cancel_order, update_address]
+    when: { fact: session.identity_verified, op: eq, value: true }
+    else:
+      decision: REQUIRE_VERIFICATION
+      reason: IDENTITY_NOT_VERIFIED
+      message: Please verify your identity before I can make changes to your account.
+
+  - id: ORDER_EXISTS
+    description: The referenced order must exist
+    applies_to: [issue_refund, cancel_order, update_address]
+    when: { fact: order.exists, op: eq, value: true }
+    else:
+      decision: DENY
+      reason: ORDER_NOT_FOUND
+      message: I couldn't find that order.
+
+  - id: OPTIONAL_ORDER_EXISTS
+    description: If an order is referenced, it must exist
+    applies_to: [issue_store_credit, create_ticket, schedule_follow_up]
+    only_if: { fact: intent.has_order, op: eq, value: true }
+    when: { fact: order.exists, op: eq, value: true }
+    else:
+      decision: DENY
+      reason: ORDER_NOT_FOUND
+      message: I couldn't find that order.
+
+  - id: ORDER_OWNERSHIP
+    description: Customers can only change or get money back on their own orders
+    applies_to: [issue_refund, issue_store_credit, cancel_order, update_address]
+    # Skipped while the session has no customer: IDENTITY_VERIFIED then asks the visitor to
+    # verify (REQUIRE_VERIFICATION) instead of refusing outright. Never yields ALLOW on its own.
+    only_if:
+      all:
+        - { fact: intent.has_order, op: eq, value: true }
+        - { fact: order.exists, op: eq, value: true }
+        - { fact: session.has_customer, op: eq, value: true }
+    when: { fact: order.owned_by_session_customer, op: eq, value: true }
+    else:
+      decision: DENY
+      reason: ORDER_NOT_OWNED_BY_CUSTOMER
+      message: That order isn't associated with your account.
+
+  - id: REFERENCED_ORDER_OWNERSHIP
+    description: Tickets and follow-ups can only reference the customer's own orders
+    applies_to: [create_ticket, schedule_follow_up]
+    only_if:
+      all:
+        - { fact: intent.has_order, op: eq, value: true }
+        - { fact: order.exists, op: eq, value: true }
+    when: { fact: order.owned_by_session_customer, op: eq, value: true }
+    else:
+      decision: DENY
+      reason: ORDER_NOT_OWNED_BY_CUSTOMER
+      message: That order isn't associated with your account.
+
+  # ---------------------------------------------------------------- refunds
+  - id: REFUND_REQUIRES_DELIVERY
+    description: Refunds are only for delivered orders
+    applies_to: [issue_refund]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: order.status, op: in, value: [delivered, partially_refunded] }
+    else:
+      decision: DENY
+      reason: ORDER_NOT_DELIVERED
+      message: Refunds are available once an order is delivered; this order is {order.status}.
+
+  - id: REFUND_WINDOW
+    description: Refunds within 30 days of delivery
+    applies_to: [issue_refund]
+    only_if:
+      all:
+        - { fact: order.exists, op: eq, value: true }
+        - { fact: order.status, op: in, value: [delivered, partially_refunded] }
+    # A delivered order with no (or a future) delivery time has no days_since_delivery
+    # fact -> DENY MISSING_FACT. Never guard on the fact itself: that would fail open.
+    when: { fact: order.days_since_delivery, op: lte, value: 30 }
+    else:
+      decision: DENY
+      reason: OUTSIDE_RETURN_WINDOW
+      message: This order was delivered {order.days_since_delivery} days ago; the return window is 30 days.
+
+  - id: REFUND_AMOUNT_LIMIT
+    description: A refund cannot exceed the amount still refundable on the order
+    applies_to: [issue_refund]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: intent.amount_cents, op: lte, value_from: order.amount_refundable_cents }
+    else:
+      decision: DENY
+      reason: AMOUNT_EXCEEDS_REFUNDABLE
+      message: The requested amount is more than the {order.amount_refundable_cents} cents still refundable on this order.
+
+  - id: REFUND_ITEMS_IN_ORDER
+    description: Every item named in a refund must belong to the order
+    applies_to: [issue_refund]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: intent.items_in_order, op: eq, value: true }
+    else:
+      decision: DENY
+      reason: ITEM_NOT_IN_ORDER
+      message: One or more of those items isn't part of this order.
+
+  - id: REFUND_FINAL_SALE
+    description: Final-sale items are not refundable
+    applies_to: [issue_refund]
+    only_if:
+      all:
+        - { fact: order.exists, op: eq, value: true }
+        - { fact: intent.items_in_order, op: eq, value: true }
+    when: { fact: intent.includes_final_sale, op: eq, value: false }
+    else:
+      decision: DENY
+      reason: FINAL_SALE_ITEM
+      message: Final-sale items can't be refunded.
+
+  - id: REFUND_GIFT_CARD
+    description: Gift cards are not refundable
+    applies_to: [issue_refund]
+    only_if:
+      all:
+        - { fact: order.exists, op: eq, value: true }
+        - { fact: intent.items_in_order, op: eq, value: true }
+    when: { fact: intent.includes_gift_card, op: eq, value: false }
+    else:
+      decision: DENY
+      reason: GIFT_CARD_NOT_REFUNDABLE
+      message: Gift cards can't be refunded.
+
+  - id: REFUND_ITEM_VALUE
+    description: A refund can't exceed what the items being refunded are worth
+    applies_to: [issue_refund]
+    only_if:
+      all:
+        - { fact: order.exists, op: eq, value: true }
+        - { fact: intent.items_in_order, op: eq, value: true }
+    when: { fact: intent.amount_cents, op: lte, value_from: intent.max_refundable_cents }
+    else:
+      decision: DENY
+      reason: AMOUNT_EXCEEDS_ITEM_VALUE
+      message: At most {intent.max_refundable_cents} cents can be refunded for those items.
+
+  - id: REFUND_HIGH_VALUE
+    description: Refunds totalling over $200.00 on one order need human approval
+    applies_to: [issue_refund]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: order.refunded_after_intent_cents, op: gt, value: 20000 }
+    then:
+      decision: REQUIRE_APPROVAL
+      reason: HIGH_VALUE_REFUND
+      message: Refunds totalling over $200 on an order are reviewed by a team member; I've sent this for approval.
+
+  - id: REFUND_REPEATED
+    description: A second refund of the same amount for the same items needs human approval
+    applies_to: [issue_refund]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: order.matching_refund_exists, op: eq, value: true }
+    then:
+      decision: REQUIRE_APPROVAL
+      reason: DUPLICATE_REQUEST
+      message: This order already has a matching refund, so a team member will check this one.
+
+  # ---------------------------------------------------------------- store credit
+  - id: STORE_CREDIT_OWN_ACCOUNT
+    description: Store credit can only be issued to the session customer's own account
+    applies_to: [issue_store_credit]
+    only_if: { fact: session.has_customer, op: eq, value: true }
+    when: { fact: intent.targets_session_customer, op: eq, value: true }
+    else:
+      decision: DENY
+      reason: ORDER_NOT_OWNED_BY_CUSTOMER
+      message: Store credit can only be added to your own account.
+
+  - id: STORE_CREDIT_SINGLE_LIMIT
+    description: Store credit over $50.00 needs human approval
+    applies_to: [issue_store_credit]
+    when: { fact: intent.amount_cents, op: gt, value: 5000 }
+    then:
+      decision: REQUIRE_APPROVAL
+      reason: STORE_CREDIT_LIMIT
+      message: Store credit over $50 is reviewed by a team member; I've sent this for approval.
+
+  - id: STORE_CREDIT_ROLLING_CAP
+    description: At most $150.00 of store credit per customer in any 30 days
+    applies_to: [issue_store_credit]
+    when: { fact: customer.store_credit_30d_after_intent_cents, op: lte, value: 15000 }
+    else:
+      decision: DENY
+      reason: STORE_CREDIT_LIMIT
+      message: This would exceed the $150 store-credit limit for a 30-day period.
+
+  # ---------------------------------------------------------------- cancellation & address
+  - id: NOT_ALREADY_CLOSED
+    description: Cancelled or fully refunded orders can't be changed
+    applies_to: [cancel_order, update_address]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: order.status, op: not_in, value: [cancelled, refunded] }
+    else:
+      decision: DENY
+      reason: ORDER_ALREADY_CANCELLED
+      message: This order is already {order.status}.
+
+  - id: CANCEL_BEFORE_SHIPMENT
+    description: Orders can only be cancelled before they ship
+    applies_to: [cancel_order]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: order.is_shipped, op: eq, value: false }
+    else:
+      decision: DENY
+      reason: ORDER_ALREADY_SHIPPED
+      message: This order has already shipped, so it can't be cancelled; you can return it once it arrives.
+
+  - id: ADDRESS_BEFORE_SHIPMENT
+    description: Shipping address can only change before the order ships
+    applies_to: [update_address]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: order.is_shipped, op: eq, value: false }
+    else:
+      decision: DENY
+      reason: ADDRESS_CHANGE_AFTER_SHIPMENT
+      message: This order has already shipped, so its address can't be changed.
+
+  - id: ADDRESS_SAME_COUNTRY
+    description: Address changes must stay within the original country
+    applies_to: [update_address]
+    only_if: { fact: order.exists, op: eq, value: true }
+    when: { fact: intent.address_country_changed, op: eq, value: false }
+    else:
+      decision: DENY
+      reason: ADDRESS_COUNTRY_CHANGE
+      message: Shipping addresses can't be moved to a different country.
+
+  # ---------------------------------------------------------------- always-available actions
+  - id: TICKET_ALLOWED
+    description: Customers can always open a support ticket
+    applies_to: [create_ticket]
+    then: { decision: ALLOW, message: Support ticket allowed. }
+
+  - id: ESCALATION_ALLOWED
+    description: Customers can always reach a human
+    applies_to: [escalate_to_human]
+    then: { decision: ALLOW, message: Escalation to a human is always allowed. }
+
+  - id: FOLLOW_UP_WINDOW
+    description: Follow-ups must be scheduled between 1 hour and 14 days ahead
+    applies_to: [schedule_follow_up]
+    when:
+      all:
+        - { fact: intent.follow_up_hours_ahead, op: gte, value: 1 }
+        - { fact: intent.follow_up_hours_ahead, op: lte, value: 336 }
+    else:
+      decision: DENY
+      reason: FOLLOW_UP_OUT_OF_RANGE
+      message: I can schedule a follow-up between 1 hour and 14 days from now.

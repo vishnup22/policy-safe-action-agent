@@ -20,6 +20,7 @@ export function extractActions(events: Event[]): ActionView[] {
   for (const e of events) {
     switch (e.type) {
       case "action_proposed":
+        if (!e.payload.intent) break;
         views.set(e.payload.intent.intent_id, {
           intent: e.payload.intent,
           proposedSeq: e.seq,
@@ -160,6 +161,9 @@ export const ACTION_LABELS: Record<ActionArgs["action"], string> = {
   create_ticket: "Create ticket",
   escalate_to_human: "Escalate to human",
   schedule_follow_up: "Schedule follow-up",
+  send_offer: "Send offer",
+  send_message: "Send message",
+  change_price: "Change price",
 };
 
 export function describeArgs(args: ActionArgs): string {
@@ -178,6 +182,12 @@ export function describeArgs(args: ActionArgs): string {
       return `${args.priority} priority`;
     case "schedule_follow_up":
       return `due ${formatDateTime(args.due_at)} UTC`;
+    case "send_offer":
+      return `${args.discount_percent}% (up to ${formatCents(args.max_discount_cents)}) to ${args.customer_id}`;
+    case "send_message":
+      return `${args.template} to ${args.customer_id}`;
+    case "change_price":
+      return `${args.sku} to ${formatCents(args.new_price_cents)}`;
   }
 }
 
@@ -199,6 +209,12 @@ export const EVENT_LABELS: Record<EventType, string> = {
   follow_up_scheduled: "Follow-up scheduled",
   follow_up_fired: "Follow-up fired",
   conversation_ended: "Conversation ended",
+  action_shadowed: "Allowed, not carried out",
+  run_started: "Run started",
+  run_completed: "Run ended",
+  task_delegated: "Task delegated",
+  task_completed: "Task completed",
+  option_selected: "Option chosen",
 };
 
 /** One-line summary for timelines. Pass `followUps` so fired follow-ups can show their due time. */
@@ -214,7 +230,9 @@ export function summarizeEvent(e: Event, followUps?: Map<string, FollowUpView>):
     case "model_call":
       return `${e.payload.input_tokens}→${e.payload.output_tokens} tokens · ${Math.round(e.payload.latency_ms)} ms`;
     case "action_proposed":
-      return `${ACTION_LABELS[e.payload.intent.args.action]} · ${describeArgs(e.payload.intent.args)}`;
+      return e.payload.intent
+        ? `${ACTION_LABELS[e.payload.intent.args.action]} · ${describeArgs(e.payload.intent.args)}`
+        : "erased for privacy";
     case "policy_decision":
       return `${e.payload.decision.outcome} · ${e.payload.decision.rule_results.length} rules`;
     case "approval_requested":
@@ -239,6 +257,18 @@ export function summarizeEvent(e: Event, followUps?: Map<string, FollowUpView>):
         : e.payload.attempts_remaining > 0
           ? `not verified · ${e.payload.attempts_remaining} left`
           : "not verified · locked";
+    case "action_shadowed":
+      return `${e.payload.action} · only recorded`;
+    case "run_started":
+      return `${e.payload.strategy} · ${e.payload.mode}`;
+    case "run_completed":
+      return e.payload.stopped ? `${e.payload.status} · ${e.payload.stopped}` : e.payload.status;
+    case "task_delegated":
+      return `${e.payload.workflow} · ${e.payload.goal}`;
+    case "task_completed":
+      return `${e.payload.workflow} · ${e.payload.summary}`;
+    case "option_selected":
+      return `${e.payload.subject} · ${e.payload.holdout ? "left alone for comparison" : e.payload.option}`;
     default:
       return "";
   }

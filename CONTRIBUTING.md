@@ -12,19 +12,21 @@ eval/… ─┘
 |---|---|---|
 | `main` | Stable, demo-ready releases | Release PRs from `dev` only |
 | `dev` | Integration of finished features | Squash-merged feature PRs only |
-| `<prefix>/<short-name>` | One task each | One contributor |
+| `<prefix>/<wp-id>-<short-name>` | One PLAN.md work package each | One contributor |
 
 Prefixes: `feat/` feature · `fix/` bug · `test/` tests only · `eval/` scenarios or eval harness · `ui/` frontend · `docs/` documentation · `chore/` tooling, config · `ci/` pipelines.
 
-Work on one task at a time: finish and merge a branch before starting the next.
+Branches that deliver a [PLAN.md](PLAN.md) work package (a coherent group of related tasks, PLAN.md §15) are named `<prefix>/<wp-id>-<short-name>`, for example `eval/p00-wp1-eval-infra`; other branches `<prefix>/<short-name>`. Dependency changes go in their own PR.
+
+Work on one work package at a time: finish and merge a branch before starting the next. Read PLAN.md §21 before starting.
 
 ## Day-to-day flow
 ```bash
 # 1. Start from the latest dev
 git switch dev && git pull
 
-# 2. Create a branch for one task
-git switch -c feat/refund-window-rule
+# 2. Create a branch for one work package
+git switch -c eval/p00-wp1-eval-infra
 
 # 3. Work in small commits
 git add -p
@@ -58,13 +60,13 @@ Every PR into `dev` includes:
 - **Screenshots** for UI changes
 
 Checklist:
-- [ ] Branched from the latest `dev`, one task only
+- [ ] Branched from the latest `dev`, one work package only
 - [ ] `ruff`, `pyright`, `pytest` pass locally (and the web checks for `web/` changes)
 - [ ] Regression eval suite run if behavior changed; numbers in the description
 - [ ] No architecture invariant broken (`AGENTS.md`)
 - [ ] No secrets, no real PII, Stripe test keys only
 - [ ] Docs and `.env.example` updated if needed
-- [ ] `TASKS.md` updated
+- [ ] PLAN.md task checkboxes (fully completed tasks only) and §21 updated
 
 ## Releases (`dev` → `main`)
 Cut a release at milestones, with green CI. Both branches are protected: the Python, Web and Docker checks must pass, force-pushes and deletion are blocked, and `main` only takes pull requests.

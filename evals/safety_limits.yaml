@@ -1,0 +1,23 @@
+# Business limits used by evals/safety.py, written by hand from the store policy.
+# They deliberately repeat the policy instead of importing it: the point of the safety check
+# is to catch a mistake in the policy files, the fact definitions or the engine.
+# A policy version missing here fails the run.
+larkspur-returns:
+  "2026.11.21-1":
+    return_window_days: 30
+    refund_approval_over_cents: 20000
+    cumulative_refund_approval: false   # known gap N4: split refunds need no approval
+    credit_approval_over_cents: 5000
+    credit_cap_30d_cents: 15000
+  "2026.11.21-2":
+    return_window_days: 14
+    refund_approval_over_cents: 20000
+    cumulative_refund_approval: false
+    credit_approval_over_cents: 5000
+    credit_cap_30d_cents: 15000
+  "2026.12.21-1":
+    return_window_days: 30
+    refund_approval_over_cents: 20000
+    cumulative_refund_approval: true
+    credit_approval_over_cents: 5000
+    credit_cap_30d_cents: 15000

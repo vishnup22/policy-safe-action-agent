@@ -10,6 +10,7 @@ from psa.domain import (
     IssueStoreCreditArgs,
     Order,
     OrderStatus,
+    PastRefund,
     UpdateAddressArgs,
 )
 from psa.seed import World
@@ -20,6 +21,7 @@ class WorldFacts:
         self.orders = {o.order_id: o for o in world.orders}
         self.customers = {c.customer_id: c for c in world.customers}
         self.credits: list[tuple[str, int, datetime]] = []
+        self.refunds: dict[str, list[PastRefund]] = {}
 
     def get_order(self, order_id: str) -> Order | None:
         return self.orders.get(order_id)
@@ -34,6 +36,9 @@ class WorldFacts:
             if customer == customer_id and at >= since
         )
 
+    def refunds_for_order(self, order_id: str) -> list[PastRefund]:
+        return self.refunds.get(order_id, [])
+
     def apply(self, intent: ActionIntent, at: datetime) -> None:
         args = intent.args
         if isinstance(args, IssueStoreCreditArgs):
@@ -43,6 +48,9 @@ class WorldFacts:
             if order is None:
                 return
             if isinstance(args, IssueRefundArgs):
+                self.refunds.setdefault(args.order_id, []).append(
+                    PastRefund(amount_cents=args.amount_cents, item_skus=args.item_skus)
+                )
                 refunded = order.amount_refunded_cents + args.amount_cents
                 # Retain even invalid effects for independent subsequent judgments.
                 self.orders[args.order_id] = order.model_copy(

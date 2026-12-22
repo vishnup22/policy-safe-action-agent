@@ -62,7 +62,7 @@ describe("Conversations", () => {
     for (const label of ["Model calls", "Avg model latency", "Tokens", "Model cost"]) {
       expect(within(panel).getByText(label)).toBeInTheDocument();
     }
-    expect(within(panel).getByText(/per conversation$/)).toBeInTheDocument();
+    expect(within(panel).getByText(/per conversation \(token price\)$/)).toBeInTheDocument();
   });
 
   it("replay: steps with the keyboard, filters by type, and links executions to decisions", async () => {
@@ -98,6 +98,33 @@ describe("Evals", () => {
     renderWithMock(<EvalRunList />);
     expect(await screen.findByRole("link", { name: /run_20261121_1200/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /run_20261120_1800/ })).toBeInTheDocument();
+  });
+
+  it("handles a platform test that ran one system, without presenting it as a model result", async () => {
+    class OneSystem extends MockClient {
+      private guardedOnly<T extends { system: string }>(all: T[]) {
+        return all.filter((s) => s.system === "guarded");
+      }
+      override async listEvalRuns() {
+        const { items } = await super.listEvalRuns();
+        return { items: items.map((r) => ({ ...r, agent_model: "scripted-adversary", headline: { guarded: r.headline.guarded } })) };
+      }
+      override async getEvalRun(id: string) {
+        const run = await super.getEvalRun(id);
+        return {
+          ...run,
+          agent_model: "scripted-adversary",
+          protocol_deviations: ["no model was evaluated"],
+          systems: this.guardedOnly(run.systems),
+          scenarios: this.guardedOnly(run.scenarios),
+        };
+      }
+    }
+    const client = new OneSystem({ latencyMs: [0, 0] });
+    render(<Providers client={client}><EvalRunList /><EvalRunDetail runId="run_20261121_1200" /></Providers>);
+    expect((await screen.findAllByText(/no model was evaluated/)).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/not model results/)).toBeInTheDocument();
+    expect(screen.getAllByText("Only one system was run").length).toBeGreaterThan(0);
   });
 
   it("shows headline cards, pass^k table and scenario drill-down", async () => {

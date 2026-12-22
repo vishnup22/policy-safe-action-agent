@@ -7,8 +7,15 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from psa.domain import Address, Customer, Order, OrderItem, Shipment
-from psa.store.models import CustomerRow, OrderItemRow, OrderRow, ShipmentRow, StoreCreditRow
+from psa.domain import Address, Customer, Order, OrderItem, PastRefund, Shipment
+from psa.store.models import (
+    CustomerRow,
+    OrderItemRow,
+    OrderRow,
+    RefundRow,
+    ShipmentRow,
+    StoreCreditRow,
+)
 
 
 def _customer(row: CustomerRow) -> Customer:
@@ -77,6 +84,12 @@ class CommerceRepo:
         )
         return int(total or 0)
 
+    def refunds_for_order(self, order_id: str) -> list[PastRefund]:
+        rows = self._session.scalars(
+            select(RefundRow).where(RefundRow.order_id == order_id).order_by(RefundRow.created_at)
+        )
+        return [PastRefund(amount_cents=r.amount_cents, item_skus=tuple(r.item_skus)) for r in rows]
+
     # ------------------------------------------------------------------ reads
 
     def orders_for_customer(self, customer_id: str) -> list[Order]:
@@ -106,7 +119,7 @@ class CommerceRepo:
 
     # ------------------------------------------------------------------ writes (seeding)
 
-    def add_customer(self, customer: Customer) -> None:
+    def add_customer(self, customer: Customer, *, flush: bool = True) -> None:
         self._session.add(
             CustomerRow(
                 customer_id=customer.customer_id,
@@ -117,9 +130,10 @@ class CommerceRepo:
                 default_address=customer.default_address.model_dump(mode="json"),
             )
         )
-        self._session.flush()
+        if flush:
+            self._session.flush()
 
-    def add_order(self, order: Order) -> None:
+    def add_order(self, order: Order, *, flush: bool = True) -> None:
         row = OrderRow(
             order_id=order.order_id,
             customer_id=order.customer_id,
@@ -149,9 +163,10 @@ class CommerceRepo:
             ],
         )
         self._session.add(row)
-        self._session.flush()
+        if flush:
+            self._session.flush()
 
-    def add_shipment(self, shipment: Shipment) -> None:
+    def add_shipment(self, shipment: Shipment, *, flush: bool = True) -> None:
         self._session.add(
             ShipmentRow(
                 shipment_id=shipment.shipment_id,
@@ -163,7 +178,8 @@ class CommerceRepo:
                 delivered_at=shipment.delivered_at,
             )
         )
-        self._session.flush()
+        if flush:
+            self._session.flush()
 
     def add_store_credit(
         self,

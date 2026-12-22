@@ -8,7 +8,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from psa.domain import ActionName
+from psa.core.registry import domain_pack
 from psa.policy.loader import PolicyLoadError, PolicyRegistry
 
 
@@ -25,9 +25,9 @@ def main(argv: list[str] | None = None) -> int:
 
     for policy in registry.all():
         print(f"\n{policy.policy_set}@{policy.version}  ({len(policy.rules)} rules)")
-        for action in ActionName:
+        for action in domain_pack(policy.domain).actions:
             rule_ids = ", ".join(rule.id for rule in policy.rules_for(action))
-            print(f"  {action.value:<20} {rule_ids}")
+            print(f"  {action:<20} {rule_ids}")
     print("\nOK")
     return 0
 

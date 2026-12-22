@@ -24,7 +24,7 @@ The pieces are the ones `infra/docker-compose.yml` runs locally:
 | Postgres 16 | managed Postgres | `DATABASE_URL` must use the `postgresql+psycopg://` scheme; add `?sslmode=require` for most managed providers |
 | Migrations and seed data | API image: `alembic upgrade head`, then `python -m psa.seed load --seed 42 --now 2026-11-21T12:00:00Z --if-empty` | Run once per deploy, before the API starts. The seed step skips a database that already has customers |
 | API | `infra/api.Dockerfile` (`uvicorn psa.api.main:app` on port 8000) | |
-| Follow-up worker | API image: `python -m psa.scheduler` | Optional; without it, scheduled follow-ups don't fire |
+| Worker | API image: `python -m psa.scheduler` | Follow-ups, unanswered payments, webhooks, outcomes and scheduled runs. Run at least one |
 | Console | `infra/web.Dockerfile` with build args `NEXT_PUBLIC_API_URL=<public API URL>` and `NEXT_PUBLIC_API_MODE=live` | `NEXT_PUBLIC_*` values are baked in at build time |
 | Model | a hosted provider reachable from the API | Free hosts have no GPU; use `groq`, `openrouter`, `huggingface` or `openai_compat` (see SETUP.md §4) |
 
@@ -33,7 +33,11 @@ API environment:
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | managed Postgres URL, `postgresql+psycopg://…` |
-| `DEMO_PASSCODE` | the operator passcode; pick a long random one |
+| `PSA_PROFILE` | `demo`, `pilot` or `production` |
+| `DEMO_PASSCODE` | shared passcode, demo profile only; pick a long random one |
+| `PSA_DATA_KEY`, `PSA_RETENTION_DAYS` | encryption and retention |
+| `METRICS_TOKEN` | bearer token for `/metrics` |
+| `SHOPIFY_*` | a development store (SETUP.md §10) |
 | `APP_AUTH_SECRET` | 32+ random characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `WEB_ORIGIN` | the console's public origin, for CORS (for example `https://console.example.com`) |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | hosted model settings; the same for `SIM_LLM_*` only if evals run there |
@@ -43,10 +47,22 @@ API environment:
 
 ### Authentication
 
-Every route except `/api/health` requires a bearer token. The console gets one from `POST /api/auth/demo-login` with the passcode; tokens are HMAC-signed with `APP_AUTH_SECRET` and expire after `TOKEN_TTL_SECONDS` (default 24 hours). This is a single shared operator login for a demo, not per-user accounts, and the data is synthetic. Serve both the API and the console over HTTPS.
+Set `PSA_PROFILE=pilot` or `production` for anything beyond a demo: the shared passcode is then refused. Create the first administrator with `python -m psa.api.admin operator <name> --role admin`, or use company sign-in (`OIDC_*`) and pass `--subject`. Sessions are signed with `APP_AUTH_SECRET` and last `TOKEN_TTL_SECONDS` (8 hours by default). Serve the API and the console over HTTPS, and have the proxy pass client addresses, because sign-in limits use them.
+
+### Before real data or real money
+
+These are not optional, and some need work outside this repository:
+
+- Set `PSA_DATA_KEY` before the first conversation, and store it apart from backups, ideally in a secrets manager.
+- Give the API and worker a database user that is not a superuser. It must own the tables and be able to switch to `psa_app`.
+- Schedule `infra/ops/backup.sh` (or the provider's point-in-time recovery) and run `infra/ops/drill.sh` regularly.
+- Scrape `GET /metrics` and alert on `psa_changes_need_attention`, `psa_webhooks_failed` and `psa_follow_ups_overdue`. Use `GET /api/ready` for health checks.
+- Run at least one worker. Without it, unanswered payments are never confirmed.
+- Read the open risks in [security/threat-model.md](security/threat-model.md).
+- Live Stripe keys and non-development Shopify stores are refused in code. Changing that needs the approvals in PLAN.md §20.2 (AC-05, AC-13).
 
 ### Checks after deploying
 
-1. `GET /api/health` returns `{"status": "ok", …}` with the expected policy version.
+1. `GET /api/ready` returns `200`, and `GET /api/health` shows the expected policy version.
 2. The console login works with the passcode, and `/conversations`, `/approvals` and `/policies` load without errors.
 3. The live Playwright suite passes against the deployment: `E2E_LIVE=1 E2E_LIVE_PASSCODE=<passcode> E2E_BASE_URL=<console URL> pnpm test:e2e live` (it needs at least one eval report in `REPORTS_DIR`).

@@ -121,7 +121,7 @@ def _decide(db: Session, the_order_ago: timedelta, owner: str = ALICE) -> tuple[
         source=repo,
         clock=SimulatedClock(NOW),
     )
-    return decision.outcome.value, [c.value for c in decision.reason_codes]
+    return decision.outcome.value, [str(c) for c in decision.reason_codes]
 
 
 def test_policy_engine_reads_facts_from_postgres_allow(db: Session) -> None:

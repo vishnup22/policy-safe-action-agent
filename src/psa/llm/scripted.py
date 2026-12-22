@@ -78,7 +78,6 @@ class ScriptedLLM:
             usage=Usage(input_tokens=100, output_tokens=20),
             model=self.model_name,
             latency_ms=1.0,
-            cost_usd=0.0,
             assistant_message={
                 "role": "assistant",
                 "text": step.text,

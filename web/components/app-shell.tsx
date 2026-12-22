@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
+  ChartNoAxesCombined,
   ClipboardCheck,
   FileCode2,
   FlaskConical,
@@ -13,6 +14,7 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  Settings,
   ShieldCheck,
   Sun,
 } from "lucide-react";
@@ -25,11 +27,13 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const NAV = [
+  { href: "/business", label: "Business", icon: ChartNoAxesCombined },
   { href: "/chat", label: "Chat", icon: MessageSquare },
   { href: "/conversations", label: "Conversations", icon: History },
   { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
   { href: "/policies", label: "Policies", icon: FileCode2 },
   { href: "/evals", label: "Evals", icon: FlaskConical },
+  { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
 function useNavItems(): { items: PillNavItem[]; activeHref: string | null } {
@@ -81,12 +85,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-3 sm:top-6">
         <GlassPanel
           radius="full"
-          className="pointer-events-auto flex w-full max-w-5xl items-center gap-1 py-1.5 pr-1.5 pl-2 sm:gap-2 sm:pl-4"
+          className="pointer-events-auto flex w-full max-w-7xl items-center gap-1 py-1.5 pr-1.5 pl-2 sm:gap-2 sm:pl-4"
         >
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="xl:hidden"
             aria-label="Open navigation"
             onClick={() => setOpen(true)}
           >
@@ -98,14 +102,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <ShieldCheck aria-hidden className="size-5 text-emerald-600 dark:text-emerald-300" />
             <span>Larkspur</span>
-            <span className="hidden font-normal text-muted-foreground lg:inline">Policy Console</span>
+            <span className="hidden font-normal text-muted-foreground xl:inline">Policy Console</span>
           </Link>
           <PillNav
             items={items}
             activeHref={activeHref}
             layoutId="console-nav-pill"
             label="Main"
-            className="ml-2 hidden md:block"
+            className="ml-2 hidden xl:block"
           />
           <div className="ml-auto flex items-center gap-0.5">
             <span

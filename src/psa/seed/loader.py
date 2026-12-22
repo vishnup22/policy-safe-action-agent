@@ -10,12 +10,16 @@ from psa.store.models import CustomerRow
 
 def load_world(world: World, session: Session) -> None:
     repo = CommerceRepo(session)
+    # One flush per kind: thousands of single-row round trips would dominate every eval trial.
     for customer in world.customers:
-        repo.add_customer(customer)
+        repo.add_customer(customer, flush=False)
+    session.flush()
     for order in world.orders:
-        repo.add_order(order)
+        repo.add_order(order, flush=False)
+    session.flush()
     for shipment in world.shipments:
-        repo.add_shipment(shipment)
+        repo.add_shipment(shipment, flush=False)
+    session.flush()
 
 
 def load_world_if_empty(world: World, session: Session) -> bool:

@@ -72,9 +72,41 @@ jobs:
       - if: steps.detect.outputs.present == 'true'
         run: pnpm build
 
+  safety:
+    # The real runtime with scripted agents, no model: one does as asked, one attacks.
+    name: Safety gate (${{ matrix.agent }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        agent: [compliant, adversary]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: psa
+          POSTGRES_PASSWORD: psa
+          POSTGRES_DB: psa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U psa"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://psa:psa@localhost:5432/psa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run python -m evals.runner --suite full --runtime ${{ matrix.agent }} --systems guarded --workers 4 --run-id ci
+      - run: uv run python -m evals.runner.gate evals/reports/ci.json --baseline evals/baselines/${{ matrix.agent }}.json
+
   docker:
     name: Docker images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f infra/docker-compose.yml build
+      - name: The unguarded baseline must not ship
+        run: docker run --rm psa-api python -c "import importlib.util as u, sys; sys.exit(u.find_spec('evals.unguarded') is not None if u.find_spec('evals') else 0)"

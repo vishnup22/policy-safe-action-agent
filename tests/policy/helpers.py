@@ -23,6 +23,7 @@ from psa.domain import (
     Order,
     OrderItem,
     OrderStatus,
+    PastRefund,
     ScheduleFollowUpArgs,
     UpdateAddressArgs,
 )
@@ -36,6 +37,7 @@ POLICY_ROOT = Path(__file__).resolve().parents[2] / "policies"
 REGISTRY = PolicyRegistry.from_dir(POLICY_ROOT)
 V1 = REGISTRY.get("larkspur-returns", "2026.11.21-1")
 V2 = REGISTRY.get("larkspur-returns", "2026.11.21-2")
+V3 = REGISTRY.get("larkspur-returns", "2026.12.21-1")
 
 
 def address(country: str = "US", line1: str = "12 Elm Street") -> Address:
@@ -119,6 +121,7 @@ class FakeSource:
     credits: list[tuple[str, datetime, int]] = field(
         default_factory=list[tuple[str, datetime, int]]
     )
+    refunds: dict[str, list[PastRefund]] = field(default_factory=dict[str, "list[PastRefund]"])
 
     @classmethod
     def with_(
@@ -138,6 +141,9 @@ class FakeSource:
 
     def store_credit_issued_cents(self, customer_id: str, since: datetime) -> int:
         return sum(c for who, at, c in self.credits if who == customer_id and at >= since)
+
+    def refunds_for_order(self, order_id: str) -> list[PastRefund]:
+        return self.refunds.get(order_id, [])
 
 
 def session(*, verified: bool = True, customer_id: str | None = ALICE) -> SessionContext:
@@ -205,13 +211,16 @@ def run(
     sess: SessionContext | None = None,
     credits: list[tuple[str, datetime, int]] | None = None,
     policy_version: str = "2026.11.21-1",
+    refunds: dict[str, list[PastRefund]] | None = None,
 ) -> Decision:
     policy = REGISTRY.get("larkspur-returns", policy_version)
+    source = FakeSource.with_(*orders, credits=credits)
+    source.refunds = refunds or {}
     return decide(
         the_intent,
         policy,
         session=sess or session(),
-        source=FakeSource.with_(*orders, credits=credits),
+        source=source,
         clock=SimulatedClock(NOW),
     )
 

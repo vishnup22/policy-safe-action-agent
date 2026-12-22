@@ -1,0 +1,80 @@
+# Model registry: licence gate (PLAN.md D-02), GPU reference prices and throughput
+# calibrations for cost accounting (§10.6). Loaded by psa.llm.registry.
+#
+# A model is approved when its licence is apache-2.0 or mit, or when owner_approval
+# records the date the owner approved that specific model. Licences come from the
+# Hugging Face Hub tags read on 2026-12-03 (PLAN.md §10.3); re-check them, and read the
+# licence text, before a model is used in a published eval (P00-T08).
+#
+# `aliases` are the names runtimes serve a model under (Ollama tags, vLLM served names,
+# router IDs). Matching is exact and case-insensitive.
+
+models:
+  - id: Qwen/Qwen2.5-14B-Instruct
+    licence: apache-2.0
+    aliases: [qwen2.5:14b, qwen2.5:14b-instruct, qwen2.5:14b-instruct-q4_K_M]
+  - id: Qwen/Qwen3-4B-Instruct-2507
+    licence: apache-2.0
+    aliases: [qwen3:4b-instruct, qwen3:4b-instruct-2507-q4_K_M, qwen3:4b-instruct-2507-fp16]
+  - id: Qwen/Qwen3-4B
+    licence: apache-2.0
+    aliases: [qwen3:4b]
+  - id: Qwen/Qwen3-8B
+    licence: apache-2.0
+    aliases: [qwen3:8b]
+  - id: microsoft/Phi-4-mini-instruct
+    licence: mit
+    aliases: [phi4-mini]
+  - id: microsoft/phi-4
+    licence: mit
+    aliases: [phi4]
+  - id: HuggingFaceTB/SmolLM3-3B
+    licence: apache-2.0
+    aliases: []
+  - id: ibm-granite/granite-4.0-micro
+    licence: apache-2.0
+    aliases: []
+  - id: ibm-granite/granite-3.3-8b-instruct
+    licence: apache-2.0
+    aliases: [granite3.3:8b]
+  - id: mistralai/Mistral-7B-Instruct-v0.3
+    licence: apache-2.0
+    aliases: [mistral:7b-instruct, mistral:7b]
+  - id: openai/gpt-oss-20b
+    licence: apache-2.0
+    aliases: [gpt-oss:20b]
+  - id: mistralai/Mistral-Small-3.2-24B-Instruct-2506
+    licence: apache-2.0
+    aliases: [mistral-small3.2:24b]
+  - id: Qwen/Qwen3-30B-A3B-Instruct-2507
+    licence: apache-2.0
+    aliases: [qwen3:30b-a3b-instruct-2507-q4_K_M]
+  # Custom licences: refused in open-weight profiles until owner_approval is set (D-02).
+  - id: Qwen/Qwen2.5-3B-Instruct
+    licence: other
+    aliases: [qwen2.5:3b]
+  - id: meta-llama/Llama-3.1-8B-Instruct
+    licence: llama3.1
+    aliases: [llama3.1:8b, llama3.1]
+  - id: meta-llama/Llama-3.2-3B-Instruct
+    licence: llama3.2
+    aliases: [llama3.2:3b, llama3.2]
+  - id: google/gemma-3-4b-it
+    licence: gemma
+    aliases: [gemma3:4b]
+  - id: google/gemma-3-12b-it
+    licence: gemma
+    aliases: [gemma3:12b]
+
+# Reference hourly prices turn measured throughput into USD (§10.6). They are list prices
+# for an equivalent on-demand cloud GPU, not what a free GPU costs; verify before quoting.
+gpus:
+  t4:
+    reference_hourly_usd: 0.35
+    source: "Google Cloud on-demand NVIDIA T4 list price, us-central1 (verify before use)"
+    provisional: true
+
+# Single-stream throughput per (model, quantisation, GPU), produced by
+# `python -m psa.llm.calibrate`. Empty until measured (PLAN.md EV-04): until then every
+# self-hosted call is reported as unpriced, never as $0.
+calibrations: []

@@ -68,7 +68,7 @@ describe("docs/contracts/api.md examples", () => {
             message_count: 8,
             actions_executed: 1,
             actions_blocked: 2,
-            usage: { model_calls: 6, input_tokens: 14200, output_tokens: 610, model_latency_ms: 8400.5, cost_usd: 0 },
+            usage: { model_calls: 6, input_tokens: 14200, output_tokens: 610, model_latency_ms: 8400.5, cost_usd: null, cost_basis: "unpriced" },
           },
         ],
         next_cursor: null,
@@ -127,6 +127,12 @@ describe("docs/contracts/api.md examples", () => {
         attempts_remaining: 3,
       },
       conversation_ended: {},
+      action_shadowed: { intent_id: "int_9x8y7z6w", action: "send_offer" },
+      run_started: { run_id: "r", objective_id: "o", strategy: "rules", mode: "live", requested_by: "opr_1" },
+      run_completed: { run_id: "r", status: "completed", stopped: null },
+      task_delegated: { workflow: "retention", goal: "win back", max_actions: 5 },
+      task_completed: { workflow: "retention", results: { executed: 5 }, summary: "done" },
+      option_selected: { subject: "s", option: "none", allowed: ["none"], holdout: true, ranker: "rules", propensity: 1 },
     };
     expect(Object.keys(payloads).sort()).toEqual([...s.EventTypeSchema.options].sort());
     for (const [type, payload] of Object.entries(payloads)) {
@@ -156,6 +162,9 @@ describe("docs/contracts/api.md examples", () => {
       { action: "create_ticket", subject: "Help", body: "Body" },
       { action: "escalate_to_human", reason: "angry" },
       { action: "schedule_follow_up", due_at: "2026-11-23T12:00:00Z", note: "check" },
+      { action: "send_offer", customer_id: "c", template: "win_back", channel: "email", discount_percent: 5, max_discount_cents: 100, valid_days: 14 },
+      { action: "send_message", customer_id: "c", purpose: "marketing", template: "reminder", channel: "email" },
+      { action: "change_price", sku: "LG-1", new_price_cents: 100 },
     ];
     expect(variants.map((v) => v.action).concat("issue_refund").sort()).toEqual([...s.ActionNameSchema.options].sort());
     for (const args of variants) expect(s.ActionArgsSchema.safeParse(args).success, args.action).toBe(true);

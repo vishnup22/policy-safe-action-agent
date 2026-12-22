@@ -17,6 +17,8 @@ import type {
   SendMessageResponse,
 } from "./types";
 
+import type { CallOptions, RouteName, RouteResult } from "./routes";
+
 export type ApiMode = "mock" | "live";
 
 export class ApiError extends Error {
@@ -33,7 +35,10 @@ export class ApiError extends Error {
 
 export interface ApiClient {
   readonly mode: ApiMode;
-  login(passcode: string): Promise<LoginResponse>;
+  /** With a username the secret is that operator's password; without, the demo passcode. */
+  login(secret: string, username?: string): Promise<LoginResponse>;
+  /** Business routes: objectives, runs, controls, connections, operators. */
+  call<N extends RouteName>(name: N, options?: CallOptions): Promise<RouteResult<N>>;
   health(): Promise<Health>;
 
   createConversation(req: CreateConversationRequest): Promise<CreateConversationResponse>;

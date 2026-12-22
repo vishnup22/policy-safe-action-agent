@@ -43,7 +43,14 @@ cp .env.example .env
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | `http://localhost:4318` | Standard OTLP settings, used when `PSA_TRACE_EXPORTER=otlp` |
 | `LANGSMITH_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_PROJECT` | | Optional |
 | `APP_AUTH_SECRET` | 32+ random characters | Signs console session tokens |
-| `DEMO_PASSCODE` | any string | Passcode for the console login |
+| `DEMO_PASSCODE` | any string | Shared demo sign-in. Refused when `PSA_PROFILE` is `pilot` or `production` |
+| `PSA_PROFILE` | `development` | `demo`, `eval`, `pilot` and `production` accept only the models listed in `config/models.yaml` |
+| `PSA_DATA_KEY` | *(blank)* | Encrypts personal text in the event log. Set it before the first real conversation |
+| `PSA_RETENTION_DAYS` | *(blank)* | Forget the text of older conversations |
+| `SHOPIFY_SHOP`, `SHOPIFY_ACCESS_TOKEN`, `SHOPIFY_WEBHOOK_SECRET` | *(blank)* | A Shopify development store; see §10 |
+| `MESSAGES_PROVIDER` | `simulated` | The only provider so far: messages are recorded, not sent |
+| `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | *(blank)* | Company sign-in |
+| `METRICS_TOKEN` | *(blank)* | Turns on `GET /metrics` |
 
 The console reads its own `web/.env.local` (copy `web/.env.example`): `NEXT_PUBLIC_API_MODE` (`mock` or `live`), `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_MOCK_PASSCODE`.
 
@@ -101,11 +108,22 @@ To stop Postgres: `docker compose -f infra/docker-compose.yml down`. Data stays 
 ## 7. Run the app
 ```bash
 uv run uvicorn psa.api.main:app --reload --port 8000   # API      http://localhost:8000/docs
-uv run python -m psa.scheduler                         # follow-up worker (optional)
+uv run python -m psa.scheduler                         # worker: follow-ups, reconciliation, scheduled runs
 cd web && pnpm dev                                     # console  http://localhost:3000
 ```
 
 For live mode, set `NEXT_PUBLIC_API_MODE=live` in `web/.env.local` and make sure `WEB_ORIGIN` (default `http://localhost:3000`) matches the console's address.
+
+### Operators
+
+The demo passcode signs in as an administrator. For named accounts:
+
+```bash
+uv run python -m psa.api.admin operator lee --role admin    # asks for a password (12+ characters)
+uv run python -m psa.api.admin tenant acme "Acme Ltd"       # another business, kept separate
+```
+
+Autonomy starts off. An administrator switches it to shadow or live under **Settings**; objectives are created under **Business**.
 
 ### Everything in Docker
 ```bash
@@ -135,6 +153,20 @@ uv run python -m evals.runner --suite regression --run-id <id> --resume   # cont
 uv run python -m evals.runner.compare evals/reports/<id>.json --baseline <accepted.json>
 uv run python -m evals.runner.gate evals/reports/<id>.json --baseline <accepted.json>
 
+# The platform without a model: a compliant agent and an attacker (as in CI)
+uv run python -m evals.runner --suite full --runtime compliant --systems guarded --workers 4 --run-id c1
+uv run python -m evals.runner --suite full --runtime adversary --systems guarded --workers 4 --run-id a1
+uv run python -m evals.runner.gate evals/reports/a1.json --baseline evals/baselines/adversary.json
+
+# Synthetic comparisons of rankers and agent strategies (never business results)
+uv run python -m evals.business rankers
+uv run python -m evals.business agents
+
+# Backups
+sh infra/ops/backup.sh                            # writes backups/psa-<time>.dump
+sh infra/ops/restore.sh <file> <new database>     # never overwrites a database
+sh infra/ops/drill.sh                             # proves a backup restores
+
 # Console end-to-end smoke tests (mock mode)
 cd web && pnpm build && pnpm test:e2e             # set PW_CHANNEL=chrome to use an installed Chrome
 
@@ -156,3 +188,13 @@ cd web && E2E_LIVE=1 E2E_LIVE_PASSCODE=<DEMO_PASSCODE> E2E_BASE_URL=http://local
 | Eval trials report infrastructure errors | The model server is down or crashed. Restart it and rerun with `--run-id <id> --resume` |
 | Ollama crashes when loading a model on an older NVIDIA GPU | Start a second server with `OLLAMA_HOST=127.0.0.1:11435 OLLAMA_LLM_LIBRARY=cuda_v12 ollama serve` and point `LLM_BASE_URL` / `SIM_LLM_BASE_URL` at it. If that crashes too (seen with Ollama 0.40.19 on an RTX 3060), `OLLAMA_LLM_LIBRARY=vulkan` works but is slower, or use the Colab notebook |
 | `uv sync` fails with "Access is denied" inside `.venv` | A sync tool such as OneDrive briefly locked the file. Run `uv sync` again |
+
+## 10. Connect a Shopify development store
+
+Only development stores in USD are accepted. The adapter has been tested against a fake store, so treat the first connection as a test.
+
+1. In a Shopify partner account, create a development store and an app with the Admin API scopes `read_orders`, `write_orders`, `read_customers`, `read_products` and `read_fulfillments`. Orders older than 60 days also need `read_all_orders`.
+2. Put the store's address, the Admin API access token and the app's client secret in `.env` (`SHOPIFY_*`). For several stores, point `SHOPIFY_CREDENTIALS_FILE` at a JSON file.
+3. Subscribe the app to the topics in `HANDLED` (`src/psa/integrations/shopify/webhooks.py`: orders, refunds, fulfillments, customers, `customers/redact` and `app/uninstalled`), delivered to `https://<your API>/webhooks/shopify`.
+4. In the console, go to **Settings → Connected stores** and connect it. It starts read-only, and the worker loads its data.
+5. Switch to shadow and compare its recorded decisions with what you would have done. Switch to live only after that.

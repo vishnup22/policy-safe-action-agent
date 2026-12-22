@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import secrets
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -40,6 +42,19 @@ class PaymentsGateway(Protocol):
         self, *, payment_intent_id: str | None, amount_cents: int, idempotency_key: str
     ) -> RefundReceipt: ...
 
+    def release(
+        self, *, payment_intent_id: str | None, amount_cents: int, idempotency_key: str
+    ) -> RefundReceipt:
+        """Return the whole payment of an order that will not be fulfilled."""
+        ...
+
+    def find(self, *, payment_intent_id: str | None, idempotency_key: str) -> RefundReceipt | None:
+        """The effect already made under this key, or None if there is certainly none.
+
+        Raises a retryable ToolFailure when the provider can't say.
+        """
+        ...
+
 
 @dataclass
 class SimulatedStripe:
@@ -47,6 +62,7 @@ class SimulatedStripe:
 
     receipts: dict[str, RefundReceipt] = field(default_factory=dict[str, RefundReceipt])
     calls: int = 0
+    releases: dict[str, RefundReceipt] = field(default_factory=dict[str, RefundReceipt])
 
     @property
     def name(self) -> str:
@@ -62,6 +78,17 @@ class SimulatedStripe:
         receipt = RefundReceipt(f"re_sim_{secrets.token_hex(8)}", amount_cents, self.name)
         self.receipts[idempotency_key] = receipt
         return receipt
+
+    def release(
+        self, *, payment_intent_id: str | None, amount_cents: int, idempotency_key: str
+    ) -> RefundReceipt:
+        return self.releases.setdefault(
+            idempotency_key,
+            RefundReceipt(f"void_sim_{secrets.token_hex(8)}", amount_cents, self.name),
+        )
+
+    def find(self, *, payment_intent_id: str | None, idempotency_key: str) -> RefundReceipt | None:
+        return self.receipts.get(idempotency_key) or self.releases.get(idempotency_key)
 
 
 class StripeTestGateway:
@@ -85,8 +112,7 @@ class StripeTestGateway:
     def refund(
         self, *, payment_intent_id: str | None, amount_cents: int, idempotency_key: str
     ) -> RefundReceipt:
-        stripe = self._stripe
-        try:
+        with self._errors():
             if payment_intent_id is None:
                 intent = self._client.v1.payment_intents.create(
                     {
@@ -103,9 +129,45 @@ class StripeTestGateway:
                 )
                 payment_intent_id = intent.id
             refund = self._client.v1.refunds.create(
-                {"payment_intent": payment_intent_id, "amount": amount_cents},
+                {
+                    "payment_intent": payment_intent_id,
+                    "amount": amount_cents,
+                    "metadata": {"psa_key": idempotency_key},
+                },
                 {"idempotency_key": idempotency_key},
             )
+        return RefundReceipt(refund.id, amount_cents, self.name)
+
+    def release(
+        self, *, payment_intent_id: str | None, amount_cents: int, idempotency_key: str
+    ) -> RefundReceipt:
+        # Orders are charged when placed, so releasing one returns the captured payment.
+        return self.refund(
+            payment_intent_id=payment_intent_id,
+            amount_cents=amount_cents,
+            idempotency_key=idempotency_key,
+        )
+
+    def find(self, *, payment_intent_id: str | None, idempotency_key: str) -> RefundReceipt | None:
+        if payment_intent_id is None:
+            # The test payment is created inside refund(); only repeating that call can tell.
+            raise ToolFailure("unknown", "no payment to look up", retryable=True)
+        with self._errors():
+            refunds = self._client.v1.refunds.list(
+                {"payment_intent": payment_intent_id, "limit": 100}
+            )
+            for refund in refunds.auto_paging_iter():
+                metadata = refund.metadata
+                if metadata and "psa_key" in metadata and metadata["psa_key"] == idempotency_key:
+                    return RefundReceipt(refund.id, refund.amount, self.name)
+        return None
+
+    @contextmanager
+    def _errors(self) -> Iterator[None]:
+        """Translate Stripe errors; only errors worth repeating are marked retryable."""
+        stripe = self._stripe
+        try:
+            yield
         except stripe.CardError as exc:
             raise ToolFailure("card_declined", str(exc.user_message or exc)) from exc
         except stripe.RateLimitError as exc:
@@ -115,7 +177,6 @@ class StripeTestGateway:
         except stripe.StripeError as exc:
             retryable = bool(exc.http_status and exc.http_status >= 500)
             raise ToolFailure("payment_error", str(exc), retryable=retryable) from exc
-        return RefundReceipt(refund.id, amount_cents, self.name)
 
 
 def gateway_from_env() -> PaymentsGateway:
