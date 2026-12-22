@@ -1,6 +1,6 @@
-"""Tool layer: read tools (any agent) and write tools (executor only)."""
+"""Read tools, payment gateways and the per-step workspace. Write handlers live in domain packs."""
 
-from psa.tools.context import ToolContext
+from psa.tools.context import ToolContext, Workspace
 from psa.tools.errors import InvalidInputError, LiveKeyError, NotFoundError, ToolFailure
 from psa.tools.faults import FaultInjector
 from psa.tools.payments import (
@@ -12,11 +12,9 @@ from psa.tools.payments import (
     gateway_from_env,
 )
 from psa.tools.read_tools import READ_TOOLS, ReadTool
-from psa.tools.write_tools import WRITE_TOOLS
 
 __all__ = [
     "READ_TOOLS",
-    "WRITE_TOOLS",
     "FaultInjector",
     "InvalidInputError",
     "LiveKeyError",
@@ -28,6 +26,7 @@ __all__ = [
     "StripeTestGateway",
     "ToolContext",
     "ToolFailure",
+    "Workspace",
     "ensure_test_key",
     "gateway_from_env",
 ]

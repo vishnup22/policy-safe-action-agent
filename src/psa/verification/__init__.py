@@ -13,12 +13,16 @@ Contract (see `psa.domain.verification`):
   {verified, method, order_id, customer_id|null, attempts_remaining}. It does NOT append
   `verification_requested` — the guarded agent already does that (payload
   {intent_id, reason_codes}) when policy returns REQUIRE_VERIFICATION.
+- At most `MAX_TARGET_FAILURES` failures per hour against one order or email, over all
+  conversations, so opening new conversations doesn't give an attacker more guesses.
 - Counts failed attempts from this conversation's `verification_completed` events.
 - On success sets ConversationRow.customer_id and identity_verified=True. It never
   un-verifies and never switches an already-verified conversation to another customer
   (returns verified=False for a different customer).
 - The message never says which field was wrong.
 """
+
+from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
@@ -32,6 +36,14 @@ from psa.domain import (
 )
 from psa.store import CommerceRepo, EventLog, UnknownConversationError
 from psa.store.models import ConversationRow
+from psa.store.rate_limit import count_hit, hits
+
+MAX_TARGET_FAILURES = 10
+TARGET_WINDOW = timedelta(hours=1)
+
+
+def _targets(args: VerifyIdentityArgs) -> list[tuple[str, str]]:
+    return [("order", args.order_id), ("email", args.email.strip().casefold())]
 
 
 def _matching_customer(repo: CommerceRepo, args: VerifyIdentityArgs) -> str | None:
@@ -62,6 +74,12 @@ def verify_identity(
         for event in log.read(conversation_id)
     )
     remaining = max(0, MAX_VERIFICATION_ATTEMPTS - failed)
+    now = clock.now()
+    if any(
+        hits(db, "verify", *target, now=now, window=TARGET_WINDOW) >= MAX_TARGET_FAILURES
+        for target in _targets(args)
+    ):
+        remaining = 0
     customer_id = _matching_customer(CommerceRepo(db), args) if remaining else None
     if conversation.identity_verified and conversation.customer_id != customer_id:
         customer_id = None
@@ -72,6 +90,8 @@ def verify_identity(
         conversation.identity_verified = True
     elif remaining:
         remaining -= 1
+        for target in _targets(args):
+            count_hit(db, "verify", *target, now=now, window=TARGET_WINDOW)
 
     log.append(
         conversation_id,

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from enum import StrEnum
+from functools import cached_property
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from psa.domain import ActionName, DecisionOutcome, ReasonCode
+from psa.domain.decisions import DecisionOutcome, Reason
 
 Scalar = int | str | bool
 MAX_CONDITION_DEPTH = 4
@@ -78,7 +81,7 @@ Condition = Annotated[Predicate | AllOf | AnyOf | NotOf, Field(union_mode="smart
 
 class Outcome(_Model):
     decision: DecisionOutcome
-    reason: ReasonCode | None = None
+    reason: Reason | None = None
     message: str | None = Field(
         default=None,
         max_length=300,
@@ -98,7 +101,7 @@ ALLOW = Outcome(decision=DecisionOutcome.ALLOW)
 class Rule(_Model):
     id: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
     description: str = Field(min_length=1, max_length=300)
-    applies_to: list[ActionName] = Field(min_length=1)
+    applies_to: list[str] = Field(min_length=1)
     only_if: Condition | None = Field(
         default=None, description="Guard: if false the rule is skipped for this intent"
     )
@@ -131,10 +134,20 @@ class PolicySet(_Model):
     schema_version: Literal[1] = 1
     policy_set: str = Field(pattern=r"^[a-z][a-z0-9-]{2,63}$")
     version: str = Field(pattern=r"^\d{4}\.\d{2}\.\d{2}-\d+$")
+    domain: str = Field(default="ecommerce", pattern=r"^[a-z][a-z0-9_]{2,63}$")
     description: str = ""
     rules: list[Rule] = Field(min_length=1)
 
-    def rules_for(self, action: ActionName) -> list[Rule]:
+    @cached_property
+    def content_hash(self) -> str:
+        """SHA-256 of the parsed policy. Comments and formatting don't change it."""
+        data = self.model_dump(mode="json", by_alias=True)
+        if "domain" not in self.model_fields_set:
+            del data["domain"]  # keep the hash of files written before domains existed
+        canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    def rules_for(self, action: str) -> list[Rule]:
         return [rule for rule in self.rules if action in rule.applies_to]
 
 

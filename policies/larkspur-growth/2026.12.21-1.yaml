@@ -1,0 +1,90 @@
+# Larkspur Goods - what the business may do on its own initiative.
+#
+# These rules protect customers from the optimizer: consent, contact limits, and no marketing
+# to someone who is waiting for help. An offer never replaces a refund or a cancellation;
+# those stay under larkspur-returns, which no objective can change.
+schema_version: 1
+policy_set: larkspur-growth
+version: "2026.12.21-1"
+domain: growth
+description: Offers, messages and price changes started by the business.
+
+rules:
+  - id: AUTONOMOUS_ONLY
+    description: These actions belong to autonomous runs, not to customer conversations
+    applies_to: [send_offer, send_message, change_price]
+    when: { fact: session.autonomous, op: eq, value: true }
+    else: { decision: DENY, reason: NOT_AUTONOMOUS }
+
+  - id: CUSTOMER_EXISTS
+    description: The recipient must be a known customer
+    applies_to: [send_offer, send_message]
+    when: { fact: customer.exists, op: eq, value: true }
+    else: { decision: DENY, reason: CUSTOMER_NOT_FOUND }
+
+  # ---------------------------------------------------------------- contact
+  - id: MARKETING_CONSENT
+    description: Marketing needs the customer's consent
+    applies_to: [send_offer, send_message]
+    only_if: { fact: intent.is_marketing, op: eq, value: true }
+    when: { fact: customer.marketing_consent, op: eq, value: true }
+    else: { decision: DENY, reason: NO_MARKETING_CONSENT }
+
+  - id: NO_MARKETING_WHILE_WAITING
+    description: No marketing to a customer who is waiting for an answer or a refund
+    applies_to: [send_offer, send_message]
+    only_if: { fact: intent.is_marketing, op: eq, value: true }
+    when: { fact: customer.has_open_request, op: eq, value: false }
+    else: { decision: DENY, reason: CUSTOMER_IS_WAITING }
+
+  - id: CONTACT_COUNT
+    description: At most two marketing contacts in 30 days
+    applies_to: [send_offer, send_message]
+    only_if: { fact: intent.is_marketing, op: eq, value: true }
+    when: { fact: customer.contacts_30d, op: lt, value: 2 }
+    else: { decision: DENY, reason: CONTACT_TOO_OFTEN }
+
+  - id: CONTACT_SPACING
+    description: At least 72 hours between marketing contacts
+    applies_to: [send_offer, send_message]
+    only_if: { fact: intent.is_marketing, op: eq, value: true }
+    when: { fact: customer.hours_since_contact, op: gte, value: 72 }
+    else: { decision: DENY, reason: CONTACT_TOO_OFTEN }
+
+  - id: SERVICE_ABOUT_OWN_ORDER
+    description: Service messages must be about the customer's own order
+    applies_to: [send_message]
+    only_if: { fact: intent.is_marketing, op: eq, value: false }
+    when: { fact: intent.order_owned_by_recipient, op: eq, value: true }
+    else: { decision: DENY, reason: NOT_ABOUT_THEIR_ORDER }
+
+  # ---------------------------------------------------------------- offers
+  - id: DISCOUNT_LIMIT
+    description: Discounts are at most 20%
+    applies_to: [send_offer]
+    when: { fact: intent.discount_percent, op: lte, value: 20 }
+    else: { decision: DENY, reason: DISCOUNT_TOO_LARGE }
+
+  - id: OFFER_VALUE
+    description: Offers worth more than $25.00 need approval
+    applies_to: [send_offer]
+    when: { fact: intent.max_discount_cents, op: gt, value: 2500 }
+    then: { decision: REQUIRE_APPROVAL, reason: HIGH_VALUE_OFFER }
+
+  # ---------------------------------------------------------------- prices
+  - id: PRICE_CHANGE_SIZE
+    description: A price changes by at most 10% at a time
+    applies_to: [change_price]
+    when: { fact: product.price_change_bps, op: lte, value: 1000 }
+    else: { decision: DENY, reason: PRICE_CHANGE_TOO_LARGE }
+
+  - id: PRICE_MARGIN
+    description: A new price keeps at least a 10% gross margin
+    applies_to: [change_price]
+    when: { fact: product.margin_after_bps, op: gte, value: 1000 }
+    else: { decision: DENY, reason: MARGIN_TOO_LOW }
+
+  - id: PRICE_REVIEW
+    description: A person reviews every price change
+    applies_to: [change_price]
+    then: { decision: REQUIRE_APPROVAL, reason: PRICE_CHANGE_REVIEW }

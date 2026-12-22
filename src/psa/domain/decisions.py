@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 
 class DecisionOutcome(StrEnum):
@@ -40,6 +40,7 @@ class ReasonCode(StrEnum):
     ORDER_ALREADY_CANCELLED = "ORDER_ALREADY_CANCELLED"
     # Money
     AMOUNT_EXCEEDS_REFUNDABLE = "AMOUNT_EXCEEDS_REFUNDABLE"
+    AMOUNT_EXCEEDS_ITEM_VALUE = "AMOUNT_EXCEEDS_ITEM_VALUE"
     HIGH_VALUE_REFUND = "HIGH_VALUE_REFUND"
     STORE_CREDIT_LIMIT = "STORE_CREDIT_LIMIT"
     FINAL_SALE_ITEM = "FINAL_SALE_ITEM"
@@ -60,12 +61,23 @@ class ReasonCode(StrEnum):
     ADDRESS_COUNTRY_CHANGE = "ADDRESS_COUNTRY_CHANGE"
 
 
+def _known_reason(value: object) -> object:
+    try:
+        return ReasonCode(str(value)) if value is not None else None
+    except ValueError:
+        return value
+
+
+Reason = Annotated[ReasonCode | str, BeforeValidator(_known_reason)]
+"""A commerce reason code, or another domain's code. The policy loader checks the closed set."""
+
+
 class RuleResult(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     rule_id: str
     outcome: DecisionOutcome
-    reason_code: ReasonCode | None = None
+    reason_code: Reason | None = None
     message: str = Field(description="Human-readable explanation, safe to show the customer")
 
 
@@ -77,13 +89,17 @@ class Decision(BaseModel):
     rule_results: tuple[RuleResult, ...]
     policy_set: str
     policy_version: str
+    policy_hash: str | None = Field(
+        default=None,
+        description="SHA-256 of the policy content; None on decisions recorded before hashes",
+    )
     evaluated_at: datetime
     facts_snapshot: dict[str, Any] = Field(
         description="Exact facts used for this decision, for audit and replay"
     )
 
     @property
-    def reason_codes(self) -> tuple[ReasonCode, ...]:
+    def reason_codes(self) -> tuple[ReasonCode | str, ...]:
         return tuple(r.reason_code for r in self.rule_results if r.reason_code is not None)
 
     @property

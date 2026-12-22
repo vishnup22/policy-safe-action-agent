@@ -16,6 +16,11 @@ class ToolFailure(Exception):
         self.message = message
         self.retryable = retryable
 
+    @property
+    def outcome_unknown(self) -> bool:
+        """The provider may have acted before the failure reached us."""
+        return self.retryable and self.code not in {"rate_limited", "circuit_open"}
+
     @classmethod
     def from_fault(cls, mode: FaultMode, tool: str) -> ToolFailure:
         messages = {

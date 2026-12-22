@@ -1,4 +1,4 @@
-"""Golden snapshot of v1 decisions. Any change in policy behavior shows up as a diff here.
+"""Golden snapshots of decisions. Any change in policy behavior shows up as a diff here.
 
 Regenerate deliberately (and review the diff in the PR):
     UPDATE_GOLDEN=1 uv run pytest tests/policy/test_golden.py
@@ -11,6 +11,9 @@ import os
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
+from typing import Any, cast
+
+import pytest
 
 from psa.domain import Decision, ItemCategory, OrderStatus
 from tests.policy.helpers import (
@@ -30,7 +33,8 @@ from tests.policy.helpers import (
     update_address,
 )
 
-GOLDEN = Path(__file__).parent / "golden" / "decisions_v1.json"
+GOLDEN = Path(__file__).parent / "golden"
+VERSIONS = {"v1": "2026.11.21-1", "v3": "2026.12.21-1"}
 DAY = timedelta(days=1)
 
 CASES: dict[str, Callable[[], Decision]] = {
@@ -91,21 +95,24 @@ def _snapshot(decision: Decision) -> dict[str, object]:
         "outcome": decision.outcome.value,
         "policy_version": decision.policy_version,
         "rules": [
-            [r.rule_id, r.outcome.value, r.reason_code.value if r.reason_code else None]
+            [r.rule_id, r.outcome.value, str(r.reason_code) if r.reason_code else None]
             for r in decision.rule_results
         ],
         "facts": decision.facts_snapshot,
     }
 
 
-def test_golden_decisions_v1() -> None:
+@pytest.mark.parametrize("label", VERSIONS)
+def test_golden_decisions(label: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(cast(dict[str, Any], run.__kwdefaults__), "policy_version", VERSIONS[label])
+    path = GOLDEN / f"decisions_{label}.json"
     actual = {name: _snapshot(build()) for name, build in CASES.items()}
     if os.environ.get("UPDATE_GOLDEN") == "1":
-        GOLDEN.parent.mkdir(parents=True, exist_ok=True)
-        GOLDEN.write_text(
+        GOLDEN.mkdir(parents=True, exist_ok=True)
+        path.write_text(
             json.dumps(actual, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
         )
-    expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    expected = json.loads(path.read_text(encoding="utf-8"))
     assert actual.keys() == expected.keys()
     for name in CASES:
         assert actual[name] == expected[name], f"golden mismatch for case '{name}'"

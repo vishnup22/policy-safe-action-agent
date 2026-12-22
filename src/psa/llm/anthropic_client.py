@@ -19,7 +19,7 @@ from typing import Any
 import anthropic
 
 from psa.llm.client import LLMError
-from psa.llm.pricing import cost_usd
+from psa.llm.pricing import call_cost
 from psa.llm.types import ModelResponse, NativeMessage, ToolCall, ToolOutput, ToolSpec, Usage
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -137,6 +137,7 @@ def _to_model_response(response: Any, latency_ms: float) -> ModelResponse:
         cache_creation_input_tokens=getattr(raw_usage, "cache_creation_input_tokens", None) or 0,
     )
     served_by = str(response.model)
+    cost = call_cost("anthropic", served_by, usage)
     return ModelResponse(
         text="".join(texts).strip(),
         tool_calls=calls,
@@ -145,6 +146,7 @@ def _to_model_response(response: Any, latency_ms: float) -> ModelResponse:
         usage=usage,
         model=served_by,
         latency_ms=latency_ms,
-        cost_usd=cost_usd(served_by, usage),
+        cost_usd=cost.usd,
+        cost_basis=cost.basis,
         assistant_message={"role": "assistant", "content": blocks},
     )

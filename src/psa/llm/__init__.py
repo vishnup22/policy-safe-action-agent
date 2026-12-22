@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from psa.llm.client import LLMClient, LLMError
+from psa.llm.profiles import Profile, ProfileError, current_profile, enforce_open_weight
 from psa.llm.scripted import ScriptedLLM, Step
 from psa.llm.types import ModelResponse, NativeMessage, ToolCall, ToolOutput, ToolSpec, Usage
 
@@ -23,9 +24,11 @@ def client_from_env(prefix: str = "LLM") -> LLMClient:
 
     Providers: ollama (native API, sets the context window), lmstudio, openrouter, groq,
     huggingface, openai_compat (any OpenAI-compatible server; set <PREFIX>_BASE_URL), anthropic.
+    The open-weight profile guard (PSA_PROFILE) runs before any client is built.
     """
     provider = os.environ.get(f"{prefix}_PROVIDER", "ollama").strip().lower()
     model = os.environ.get(f"{prefix}_MODEL", "").strip()
+    enforce_open_weight(provider, model, role=prefix)
     temperature_raw = os.environ.get(f"{prefix}_TEMPERATURE", "0.2").strip()
     temperature = float(temperature_raw) if temperature_raw else None
     if provider == "ollama":
@@ -73,6 +76,8 @@ __all__ = [
     "LLMError",
     "ModelResponse",
     "NativeMessage",
+    "Profile",
+    "ProfileError",
     "ScriptedLLM",
     "Step",
     "ToolCall",
@@ -80,4 +85,6 @@ __all__ = [
     "ToolSpec",
     "Usage",
     "client_from_env",
+    "current_profile",
+    "enforce_open_weight",
 ]

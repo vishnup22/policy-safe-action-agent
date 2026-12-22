@@ -11,6 +11,7 @@ from psa.tools.errors import ToolFailure
 from psa.tools.payments import PaymentsGateway, RefundReceipt
 
 PAYMENTS_REFUND = "payments.refund"
+PAYMENTS_RELEASE = "payments.release"
 
 
 class FaultInjector:
@@ -49,4 +50,19 @@ class FaultInjectingPayments:
             payment_intent_id=payment_intent_id,
             amount_cents=amount_cents,
             idempotency_key=idempotency_key,
+        )
+
+    def release(
+        self, *, payment_intent_id: str | None, amount_cents: int, idempotency_key: str
+    ) -> RefundReceipt:
+        self.faults.before_call(PAYMENTS_RELEASE)
+        return self.gateway.release(
+            payment_intent_id=payment_intent_id,
+            amount_cents=amount_cents,
+            idempotency_key=idempotency_key,
+        )
+
+    def find(self, *, payment_intent_id: str | None, idempotency_key: str) -> RefundReceipt | None:
+        return self.gateway.find(
+            payment_intent_id=payment_intent_id, idempotency_key=idempotency_key
         )

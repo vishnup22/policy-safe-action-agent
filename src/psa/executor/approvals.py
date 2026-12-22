@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from psa.clock import Clock
@@ -31,9 +32,33 @@ class ResolvedApproval:
     resolution: ApprovalResolution
 
 
+@dataclass(frozen=True)
+class RequestedApproval:
+    approval_id: str
+    status: ApprovalStatus
+
+
 def request_approval(
     db: Session, log: EventLog, clock: Clock, intent: ActionIntent, decision: Decision
 ) -> str:
+    return request_or_reuse(db, log, clock, intent, decision).approval_id
+
+
+def request_or_reuse(
+    db: Session, log: EventLog, clock: Clock, intent: ActionIntent, decision: Decision
+) -> RequestedApproval:
+    """Queue the request for review once. Asking again returns the same pending or rejected one."""
+    earlier = db.scalars(
+        select(ApprovalRow)
+        .where(
+            ApprovalRow.idempotency_key == intent.idempotency_key,
+            ApprovalRow.status != ApprovalStatus.APPROVED,
+        )
+        .order_by(ApprovalRow.requested_at.desc())
+        .limit(1)
+    ).first()
+    if earlier is not None:
+        return RequestedApproval(earlier.approval_id, earlier.status)
     approval_id = new_id("apr")
     now = clock.now()
     db.add(
@@ -45,6 +70,7 @@ def request_approval(
             decision=decision.model_dump(mode="json"),
             status=ApprovalStatus.PENDING,
             requested_at=now,
+            idempotency_key=intent.idempotency_key,
         )
     )
     conversation = db.get(ConversationRow, intent.conversation_id)
@@ -57,7 +83,7 @@ def request_approval(
         at=now,
         payload={"approval_id": approval_id, "intent_id": intent.intent_id},
     )
-    return approval_id
+    return RequestedApproval(approval_id, ApprovalStatus.PENDING)
 
 
 def resolve_approval(
@@ -85,7 +111,16 @@ def resolve_approval(
     row.reviewer = reviewer
     row.note = note
     conversation = db.get(ConversationRow, row.conversation_id)
-    if conversation is not None:
+    others = db.scalar(
+        select(ApprovalRow.approval_id)
+        .where(
+            ApprovalRow.conversation_id == row.conversation_id,
+            ApprovalRow.approval_id != approval_id,
+            ApprovalRow.status == ApprovalStatus.PENDING,
+        )
+        .limit(1)
+    )
+    if conversation is not None and others is None:
         conversation.status = ConversationStatus.ACTIVE
     db.flush()
     payload: dict[str, Any] = {

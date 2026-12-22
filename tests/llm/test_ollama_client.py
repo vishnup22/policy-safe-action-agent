@@ -53,7 +53,8 @@ def test_uses_native_chat_with_context_window() -> None:
     assert body["stream"] is False
     assert body["tools"][0]["function"]["name"] == "get_order"
     assert response.usage.input_tokens == 2400
-    assert response.cost_usd == 0.0
+    assert response.cost_usd is None  # unpriced until a GPU calibration exists
+    assert response.cost_basis == "unpriced"
 
 
 def test_tool_call_round_trip_with_tool_names() -> None:

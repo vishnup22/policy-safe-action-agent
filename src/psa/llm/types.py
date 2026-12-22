@@ -12,6 +12,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from psa.domain.reports import CostBasis
+
 NativeMessage = dict[str, Any]
 
 
@@ -52,7 +54,8 @@ class ModelResponse(_Frozen):
     usage: Usage = Usage()
     model: str = Field(description="Model that actually served the request")
     latency_ms: float = 0.0
-    cost_usd: float = 0.0
+    cost_usd: float | None = Field(default=None, ge=0, description="None when unpriced")
+    cost_basis: CostBasis = CostBasis.UNPRICED
     assistant_message: NativeMessage = Field(
         description="Native assistant turn to append to the transcript, unchanged"
     )

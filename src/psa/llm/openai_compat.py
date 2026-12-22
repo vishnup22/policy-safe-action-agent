@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 
 from psa.llm.client import LLMError
-from psa.llm.pricing import cost_usd
+from psa.llm.pricing import call_cost
 from psa.llm.types import ModelResponse, NativeMessage, ToolCall, ToolOutput, ToolSpec, Usage
 
 TOOL_BATCH = "_tool_batch"
@@ -119,7 +119,7 @@ class OpenAICompatibleClient:
         started = time.perf_counter()
         data = self._post(body)
         latency_ms = (time.perf_counter() - started) * 1000
-        return _to_model_response(data, self._model, latency_ms)
+        return _to_model_response(data, self._model, latency_ms, provider=self._provider)
 
     def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         last_error = "unknown error"
@@ -165,7 +165,7 @@ def _parse_arguments(raw: Any) -> dict[str, Any]:
 
 
 def _to_model_response(
-    data: dict[str, Any], requested_model: str, latency_ms: float
+    data: dict[str, Any], requested_model: str, latency_ms: float, *, provider: str
 ) -> ModelResponse:
     choices = data.get("choices") or []
     if not choices:
@@ -198,6 +198,7 @@ def _to_model_response(
     )
     served_by = str(data.get("model") or requested_model)
     finish = str(choice.get("finish_reason") or ("tool_calls" if calls else "stop"))
+    cost = call_cost(provider, served_by, usage)
     return ModelResponse(
         text=text,
         tool_calls=tuple(calls),
@@ -206,6 +207,7 @@ def _to_model_response(
         usage=usage,
         model=served_by,
         latency_ms=latency_ms,
-        cost_usd=cost_usd(served_by, usage),  # 0 for local/open models unless priced via env
+        cost_usd=cost.usd,
+        cost_basis=cost.basis,
         assistant_message=assistant,
     )

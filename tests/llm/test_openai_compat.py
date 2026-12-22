@@ -89,7 +89,8 @@ def test_tool_calls_parsed_and_round_tripped() -> None:
         ("c1", "get_order", {"order_id": "ord_1"})
     ]
     assert first.usage.input_tokens == 120
-    assert first.cost_usd == 0.0  # open/local models are free unless priced via env
+    assert first.cost_usd is None  # unpriced unless calibrated or priced via env
+    assert first.cost_basis == "unpriced"
 
     results = client.tool_results_message(
         [ToolOutput(call_id="c1", content='{"status":"shipped"}')]

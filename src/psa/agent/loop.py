@@ -38,7 +38,11 @@ def run_turn(
     dispatch: Callable[[ToolCall], ToolOutput],
     on_response: Callable[[ModelResponse], None],
     max_steps: int,
+    on_step: Callable[[list[NativeMessage]], None] = lambda _t: None,
 ) -> TurnState:
+    """`on_step` receives the transcript each time tool calls and their results are complete,
+    so progress can be saved and a later failure can't hide what was already done."""
+
     def model_node(state: TurnState) -> TurnState:
         with tracer.start_as_current_span("psa.llm.call") as span:
             response = llm.complete(system=system, transcript=state["transcript"], tools=tools)
@@ -47,10 +51,12 @@ def run_turn(
                     "gen_ai.response.model": response.model,
                     "gen_ai.usage.input_tokens": response.usage.input_tokens,
                     "gen_ai.usage.output_tokens": response.usage.output_tokens,
-                    "psa.cost_usd": response.cost_usd,
+                    "psa.cost_basis": response.cost_basis.value,
                     "psa.tool_calls": len(response.tool_calls),
                 }
             )
+            if response.cost_usd is not None:
+                span.set_attribute("psa.cost_usd", response.cost_usd)
         on_response(response)
         transcript = [*state["transcript"], response.assistant_message]
         if response.refused:
@@ -69,6 +75,7 @@ def run_turn(
     def tools_node(state: TurnState) -> TurnState:
         outputs = [dispatch(call) for call in state["pending"]]
         transcript = [*state["transcript"], llm.tool_results_message(outputs)]
+        on_step(transcript)
         steps = state["steps"] + 1
         if steps >= max_steps:
             return {

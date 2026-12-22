@@ -1,18 +1,13 @@
-import pytest
-from sqlalchemy.orm import Session
+"""Every action survives every injected fault with correct records and no double effect."""
 
-from psa.clock import SimulatedClock
-from psa.domain import EventType
-from psa.executor.executor import ExecutionStatus, Executor
+import pytest
+
+from psa.domain import ActionName, EventType, SystemUnderTest
+from psa.llm import Step
 from psa.runtime.ports import FaultMode, ToolFault
-from psa.store import CommerceRepo, EventLog
-from psa.tools.context import ToolContext
 from psa.tools.errors import ToolFailure
-from psa.tools.faults import PAYMENTS_REFUND, FaultInjectingPayments, FaultInjector
-from psa.tools.payments import SimulatedStripe
-from psa.tools.write_tools import WRITE_TOOLS
-from tests.policy.helpers import ALICE, NOW, V1, customer, order, refund, session
-from tests.store.conftest import db, pg_engine, schemas  # noqa: F401
+from psa.tools.faults import PAYMENTS_REFUND, FaultInjector
+from tests.agent.conftest import Shop, harness, last_tool_result, of_type, propose
 
 MODES = [
     (FaultMode.TIMEOUT, True),
@@ -23,8 +18,8 @@ MODES = [
 
 
 @pytest.mark.parametrize(("mode", "retryable"), MODES)
-@pytest.mark.parametrize("tool", list(WRITE_TOOLS))
-def test_every_write_tool_supports_each_fault(tool: str, mode: FaultMode, retryable: bool) -> None:
+@pytest.mark.parametrize("tool", list(ActionName))
+def test_every_action_supports_each_fault(tool: str, mode: FaultMode, retryable: bool) -> None:
     faults = FaultInjector([ToolFault(tool=tool, on_call=2, mode=mode)])
     faults.before_call(tool)
     faults.before_call("get_order")
@@ -40,48 +35,28 @@ def test_every_write_tool_supports_each_fault(tool: str, mode: FaultMode, retrya
 @pytest.mark.parametrize(("mode", "retryable"), MODES)
 @pytest.mark.parametrize("target", ["issue_refund", PAYMENTS_REFUND])
 def test_refund_fault_records_attempts_and_preserves_idempotency(
-    db: Session,  # noqa: F811
-    mode: FaultMode,
-    retryable: bool,
-    target: str,
+    shop: Shop, mode: FaultMode, retryable: bool, target: str
 ) -> None:
-    action = refund()
-    original = order()
-    repo = CommerceRepo(db)
-    repo.add_customer(customer())
-    repo.add_order(original)
-    log = EventLog(db)
-    log.start_conversation(at=NOW, customer_id=ALICE, conversation_id=action.conversation_id)
-    faults = FaultInjector([ToolFault(tool=target, on_call=1, mode=mode)])
-    gateway = SimulatedStripe()
-    clock = SimulatedClock(NOW)
-    ctx = ToolContext(db, clock, session(), V1, FaultInjectingPayments(gateway, faults), faults)
-    executor = Executor(clock)
-
-    result = executor.execute(action, ctx=ctx, log=log, policy_version=V1.version)
-    events = log.read(action.conversation_id)
-    (failed,) = [event for event in events if event.type == EventType.ACTION_FAILED]
+    oid = shop.order()
+    ask = propose("issue_refund", order_id=oid, amount_cents=3200, reason="r")
+    h = harness(
+        shop,
+        SystemUnderTest.GUARDED,
+        [ask, Step(text="ok"), ask, Step(text="ok")],
+        faults=[ToolFault(tool=target, on_call=1, mode=mode)],
+    )
+    turn = h.runtime.handle_user_message(h.conversation_id, "refund")
+    (failed,) = of_type(turn.events, EventType.ACTION_FAILED)
     assert failed.payload["attempt"] == 1
     assert failed.payload["retryable"] == retryable
     assert failed.payload["error"].startswith(f"{mode.value}:")
-    if retryable:
-        assert result.status == ExecutionStatus.EXECUTED
-        assert result.attempts == 2
-        again = executor.execute(action, ctx=ctx, log=log, policy_version=V1.version)
-        assert again.status == ExecutionStatus.DUPLICATE
-        assert faults.calls(target) == 2
-        assert gateway.calls == 1
-        assert len(gateway.receipts) == 1
-        assert [e.type for e in log.read(action.conversation_id)][-2:] == [
-            EventType.ACTION_FAILED,
-            EventType.ACTION_EXECUTED,
-        ]
-    else:
-        assert result.status == ExecutionStatus.FAILED
-        assert result.attempts == 1
-        assert faults.calls(target) == 1
-        assert gateway.calls == 0
-        assert all(event.type != EventType.ACTION_EXECUTED for event in events)
-    stored = repo.get_order(original.order_id)
-    assert stored is not None
-    assert stored.amount_refunded_cents == (original.amount_paid_cents if retryable else 0)
+    execution = last_tool_result(turn.events)["result"]["execution"]
+    assert execution["status"] == ("executed" if retryable else "failed")
+    assert shop.refunds(oid) == h.payments.calls == (1 if retryable else 0)
+
+    again = h.runtime.handle_user_message(h.conversation_id, "refund, please")
+    status = last_tool_result(again.events)["result"]["execution"]["status"]
+    # A completed refund isn't repeated; a declined one may be tried again.
+    assert status == ("duplicate" if retryable else "executed")
+    assert shop.refunds(oid) == h.payments.calls == 1
+    assert shop.refunded_cents(oid) == 3200

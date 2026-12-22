@@ -83,7 +83,7 @@ def test_all_http_routes(sessions: sessionmaker[Session], tmp_path: Path) -> Non
             == 422
         )
         assert client.get("/api/policies").json()["items"]
-        assert client.get("/api/policies/larkspur-returns").json()["version"] == "2026.11.21-1"
+        assert client.get("/api/policies/larkspur-returns").json()["version"] == "2026.12.21-1"
         assert client.get("/api/policies/missing").status_code == 404
         assert client.get("/api/evals/runs").json() == {"items": []}
         assert client.get("/api/evals/runs/missing").status_code == 404
@@ -142,11 +142,14 @@ def test_all_http_routes(sessions: sessionmaker[Session], tmp_path: Path) -> Non
         assert client.get("/api/conversations").status_code == 401
 
 
-def test_policy_diff_returns_raw_rules_and_requires_auth(tmp_path: Path) -> None:
+@pytest.mark.db
+def test_policy_diff_returns_raw_rules_and_requires_auth(
+    sessions: sessionmaker[Session], tmp_path: Path
+) -> None:
     config = settings(tmp_path)
     app = create_app(
         runtime_factory=PersistedFake,
-        sessions=sessionmaker(),
+        sessions=sessions,
         clock=SimulatedClock(NOW),
         settings=config,
     )
@@ -180,8 +183,8 @@ def test_policy_diff_returns_raw_rules_and_requires_auth(tmp_path: Path) -> None
 
 def test_token_tampering_and_expiry() -> None:
     secret = "test-secret" * 4
-    token = issue(secret, NOW + timedelta(seconds=1))
-    verify(token, secret, NOW)
+    token = issue(secret, NOW + timedelta(seconds=1), "opr_test")
+    assert verify(token, secret, NOW) == ("opr_test", 0)
     for invalid in ("bad", token + "x", "x." + token.split(".")[1]):
         with pytest.raises(ValueError):
             verify(invalid, secret, NOW)
@@ -278,4 +281,5 @@ def test_conversation_summary_includes_model_usage(
             "output_tokens": 120,
             "model_latency_ms": 2200.5,
             "cost_usd": 0.0063,
+            "cost_basis": "token_price",
         }

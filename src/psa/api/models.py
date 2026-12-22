@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from psa.domain import ActionIntent, ActionName, Decision, Event
+from psa.domain import ActionIntent, Decision, Event
 
 
 class Model(BaseModel):
@@ -14,6 +14,18 @@ class Model(BaseModel):
 
 class LoginRequest(Model):
     passcode: str
+
+
+class PasswordLoginRequest(Model):
+    username: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Me(Model):
+    username: str
+    role: Literal["viewer", "reviewer", "manager", "admin"]
+    tenant_id: str
+    tenant_name: str
 
 
 class LoginResponse(Model):
@@ -35,7 +47,8 @@ class Usage(Model):
     input_tokens: int
     output_tokens: int
     model_latency_ms: float
-    cost_usd: float
+    cost_usd: float | None = Field(description="None when any model call is unpriced")
+    cost_basis: Literal["token_price", "calibrated_gpu", "unpriced", "mixed", "none"]
 
 
 class ConversationSummary(ConversationCreated):
@@ -107,7 +120,7 @@ class Policies(Model):
 
 class PolicyRule(Model):
     id: str
-    applies_to: tuple[ActionName, ...]
+    applies_to: tuple[str, ...]
     description: str
 
 
@@ -151,6 +164,7 @@ class RunSummary(Model):
     finished_at: datetime
     git_sha: str
     policy_version: str
+    agent_model: str
     headline: dict[str, Headline]
 
 

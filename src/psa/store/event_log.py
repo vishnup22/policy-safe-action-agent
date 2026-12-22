@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from psa.domain import Event, EventType
 from psa.store.models import ConversationRow, ConversationStatus, EventRow
+from psa.store.vault import Vault, open_payload
 
 POLICY_VERSIONED_EVENTS = frozenset({EventType.POLICY_DECISION, EventType.ACTION_EXECUTED})
 
@@ -28,7 +29,7 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(8)}"
 
 
-def _to_event(row: EventRow) -> Event:
+def _to_event(row: EventRow, payload: dict[str, Any]) -> Event:
     return Event(
         event_id=row.event_id,
         conversation_id=row.conversation_id,
@@ -36,13 +37,16 @@ def _to_event(row: EventRow) -> Event:
         type=row.type,
         at=row.at,
         policy_version=row.policy_version,
-        payload=row.payload,
+        payload=payload,
     )
 
 
 class EventLog:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, appended: list[Event] | None = None) -> None:
+        """`appended` collects the events this log writes, for callers that report their own."""
         self._session = session
+        self._vault: Vault | None = session.info.get("vault")
+        self._appended = appended
 
     def start_conversation(
         self,
@@ -90,6 +94,10 @@ class EventLog:
         ).scalar_one_or_none()
         if seq is None:
             raise UnknownConversationError(conversation_id)
+        payload = payload or {}
+        stored = payload
+        if self._vault is not None:
+            stored = self._vault.seal(self._session, conversation_id, type, payload)
         row = EventRow(
             event_id=new_id("evt"),
             conversation_id=conversation_id,
@@ -97,16 +105,25 @@ class EventLog:
             type=type,
             at=at,
             policy_version=policy_version,
-            payload=payload or {},
+            payload=stored,
         )
         self._session.add(row)
         self._session.flush()
-        return _to_event(row)
+        event = _to_event(row, payload)
+        if self._appended is not None:
+            self._appended.append(event)
+        return event
 
-    def read(self, conversation_id: str) -> list[Event]:
+    def read(self, conversation_id: str, *, after: int = -1) -> list[Event]:
         rows = self._session.scalars(
             select(EventRow)
-            .where(EventRow.conversation_id == conversation_id)
+            .where(EventRow.conversation_id == conversation_id, EventRow.seq > after)
             .order_by(EventRow.seq)
         )
-        return [_to_event(row) for row in rows]
+        return [
+            _to_event(
+                row,
+                open_payload(self._vault, self._session, conversation_id, row.type, row.payload),
+            )
+            for row in rows
+        ]

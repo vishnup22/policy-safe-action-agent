@@ -24,9 +24,16 @@ class EventType(StrEnum):
     APPROVAL_RESOLVED = "approval_resolved"
     ACTION_EXECUTED = "action_executed"
     ACTION_FAILED = "action_failed"
+    ACTION_SHADOWED = "action_shadowed"
     FOLLOW_UP_SCHEDULED = "follow_up_scheduled"
     FOLLOW_UP_FIRED = "follow_up_fired"
     CONVERSATION_ENDED = "conversation_ended"
+    # Autonomous runs and delegated work
+    RUN_STARTED = "run_started"
+    RUN_COMPLETED = "run_completed"
+    TASK_DELEGATED = "task_delegated"
+    TASK_COMPLETED = "task_completed"
+    OPTION_SELECTED = "option_selected"
 
 
 class Event(BaseModel):

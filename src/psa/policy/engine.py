@@ -11,8 +11,10 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from psa.clock import Clock
+from psa.core.registry import domain_pack
 from psa.domain import (
     ActionIntent,
     Decision,
@@ -21,7 +23,7 @@ from psa.domain import (
     RuleResult,
     strictest,
 )
-from psa.policy.facts import FactContext, FactSource, FactValue, ResolvedFacts, SessionContext
+from psa.policy.facts import FactContext, FactValue, ResolvedFacts, SessionContext
 from psa.policy.facts import resolve_facts as _resolve_facts
 from psa.policy.schema import (
     PLACEHOLDER,
@@ -204,6 +206,7 @@ def evaluate(
         rule_results=tuple(results),
         policy_set=policy.policy_set,
         policy_version=policy.version,
+        policy_hash=policy.content_hash,
         evaluated_at=evaluated_at,
         facts_snapshot=snapshot,
     )
@@ -249,10 +252,10 @@ def decide(
     policy: PolicySet,
     *,
     session: SessionContext,
-    source: FactSource,
+    source: Any,
     clock: Clock,
 ) -> Decision:
     """Resolve the facts this intent needs from the system of record, then evaluate."""
     ctx = FactContext(intent=intent, session=session, source=source, clock=clock)
-    facts = _resolve_facts(required_facts(policy, intent), ctx)
+    facts = _resolve_facts(required_facts(policy, intent), ctx, domain_pack(policy.domain).facts)
     return evaluate(intent, policy, facts, evaluated_at=ctx.now)
