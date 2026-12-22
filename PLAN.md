@@ -7,7 +7,7 @@
 | Created | 2026-12-03 |
 | Baseline commit | `dev` at `dd84004` |
 | Inputs | Repository code and docs; repository analysis of 2026-12-03 (findings W1–W10, reproduced in §4); `MARKET_RESEARCH.md` (2026-12-03) |
-| Revision | r3, 2026-12-05: code-complete product requirement with implementation separated from external validation (§15.1, §21.5); decisions D-05, D-06, D-10, D-16, D-17, D-24, D-32 recorded. r2 was finalised earlier the same day (AC-00 passed). See §21.6 |
+| Revision | r4, 2026-12-21: roadmap A–I approved and built (§15.0); it replaces the order and milestones of P0–P9, whose text stays as design background. Earlier: r3, 2026-12-05 (code-complete product, §15.1); r2, 2026-12-03. See §21.6 |
 | Status | Accepted. Remaining OPEN decisions in §20 are decided as their dependent work packages approach |
 | Working name | "Policy-Safe Action Agent" (`psa`), kept for now (D-01) |
 
@@ -115,7 +115,7 @@ Appendices: [A. Engineering principles](#appendix-a-engineering-principles) · [
 
 **Critical path to the early pilot:** P0 → P1 → P2 → P4 → P8-lite → MS-A. MS-B shares P0–P2, then runs P3 → P5 → P6 → P7 (simulation). **Sequencing (D-31, decided):** MS-B first, unless a design partner signs a letter of intent by the end of P2.
 
-**Recommended first work package:** P00-WP1 (eval protocol, runner parallelism, open-weight cost accounting, open-weight profile guard), then the rest of milestone M1 "Evidence" (§21.4). It needs no architecture approval and runs on free GPUs.
+**Where things stand (r4):** roadmap A–I is implemented and tested with scripted agents, synthetic data and simulated integrations. No model has been evaluated and no live shop has been connected. Next: the external validation in §15.0.
 
 ---
 
@@ -1133,6 +1133,42 @@ Task IDs are stable: new tasks get new numbers, and existing numbers are never r
 
 **Common definition of done (applies to every phase; phase DoDs add to it):** lint, format, pyright and tests pass; relevant eval suite run (the recorded-transcript gate always; real-model runs when a GPU is available, otherwise a pending ledger item) and numbers recorded in §21 and the PR; docs updated where behaviour changed; no invariant or §5.3 rule broken; capability labels in §21.3 updated honestly; external parts recorded in §21.5 with a runnable procedure (§15.1).
 
+### 15.0 Approved roadmap A–I (2026-12-21)
+
+The owner approved this order on 2026-12-21 after a full audit of the repository. It **replaces the phase order, milestones and sequencing of P0–P9**. The phase sections below remain as design background and for their stable task IDs; where they differ from this section or [docs/architecture.md](docs/architecture.md), this section wins.
+
+Three things changed from r3. The Shopify adapter came before agent hierarchies and learning. A milestone is reached by evidence, not by finishing features. Every execution defect the audit found had to be fixed before any model benchmark counts.
+
+| Phase | What was built | Evidence that closes it | Status |
+|---|---|---|---|
+| **A** Evidence and eval infrastructure | Eval protocol, calibrated costs, model registry and profiles, call and token budgets, decision replay, outcome audit independent of the policy engine, comparable-report gate, scripted suites in CI | Gate rejects incomplete or incomparable reports; replay detects tampering | Tested |
+| **B** Safe execution | Grants, idempotency row as outbox, no transaction during model or provider calls, reconciler, cumulative limits, resource locks, operator accounts and roles, unguarded code kept out of the production image | No execution without a grant; crash tests pay once; attacker suite has no violations | Tested |
+| **C** Evaluation framework | Guarded against baseline, repeated trials, 95% intervals, failure reasons, calibration and screening tools | Real-model runs with at least 3 trials | Tools tested; **runs not started** |
+| **D** Domain-independent core | Domain packs, principals, objectives, budgeted runs, tenants, spending limits, kill switch | The appointments business in `tests/domain` needs no core change | Tested |
+| **E** Shopify | GraphQL client, signed webhooks, sync, freshness rule, read-only, shadow and live modes, refunds, cancellations and address changes | Works on a real development store | Tested on a fake store; **never run live** |
+| **F** Business workflows | Retention, revenue, profitability and operations; consent and opt-out; outcome ledger with holdouts | Margin against doing nothing, on real outcomes | Simulated |
+| **G** Hierarchical agents | One agent, or a supervisor that splits the budget between specialists | Beats the simpler strategy somewhere | Simulated; **no advantage shown**, so `rules` is the default |
+| **H** Adaptive decisions | Four rankers including a contextual bandit, choosing only among allowed options | Beats fixed rules without leaving the allowed set | Simulated; helps in one synthetic world, matches or trails in the other |
+| **I** Commercial readiness | Row-level tenant isolation, roles, encryption, erasure, retention, metrics, backups with a restore drill, full console | Cross-tenant tests and the drill pass; outside review | Tested locally |
+
+**Milestones by evidence** (these replace MS-A to MS-P):
+
+| Milestone | Reached when | Status |
+|---|---|---|
+| **E1 Safe platform** | Both scripted suites pass the gate, and concurrency, crash and tenancy tests pass | REACHED 2026-12-21 (local; CI has not run yet) |
+| **E2 Model evidence** | A publishable run ([docs/eval-protocol.md](docs/eval-protocol.md)): guarded has no violations, and false refusals are at most 5 points above the baseline | NOT STARTED |
+| **E3 Live integration** | Refund, cancellation, address change, duplicate webhook and lost answer all confirmed on a development store | NOT STARTED |
+| **E4 Pilot** | One merchant, in shadow mode first, with AC-05 and AC-09 passed | NOT STARTED |
+| **E5 Business value** | An objective with a real message provider has an interval above zero against its holdout | NOT STARTED |
+
+**Known gaps against the original P0–P9 text**
+
+- Sign-in uses passwords or any OIDC provider's access tokens. There is no bundled Keycloak or browser redirect flow, and MFA is left to the identity provider.
+- Encryption keys come from an environment variable; no key-management service is integrated.
+- Messages can't be sent yet, so offers and notices exist only in the simulator.
+- Customer chat still uses one agent. The supervisor works on business objectives, not conversations.
+- There is no off-policy evaluation, no channel adapter, no usage billing and no two-person policy publishing.
+
 ### 15.1 Completion model: implementation vs external validation
 
 **Final deliverable.** A code-complete commercial product across all mandatory work packages (MS-P, §17.7), not an MVP or a simulated prototype. A work package is **mandatory** when its scope names MS-A, MS-B, MS-C or MS-P; Optional, Conditional and Deferred work packages are not.
@@ -1197,9 +1233,9 @@ Task IDs are stable: new tasks get new numbers, and existing numbers are never r
 **Database and API changes.** None to schema. `MODEL_CALL` payload gains `cost_basis`; `cost_usd` nullable when unpriced. Reports gain `replay_determinism`, model revision and git SHA. API contract (`docs/contracts/api.md`) and web types updated for nullable cost and cost basis.
 
 **Tasks.**
-- [ ] **P00-T01** Write `docs/eval-protocol.md`: model repo + revision, runtime + version, quantisation, temperature, seeds, simulator model, trials per scenario, hardware, budget, and how infra errors are handled.
-- [ ] **P00-T02** Fix runner parallelism (DM5): `Budget.lock` guards only budget reads/writes; tests prove `--workers 4` overlaps model calls; budget still never overshoots by more than one turn.
-- [ ] **P00-T03** Open-weight cost accounting (DM4): `cost_basis` ∈ {`token_price`, `calibrated_gpu`, `unpriced`}; config for GPU $/hour and calibrated tokens/hour per (model, quantisation, GPU); `cost_usd` null when unpriced; usage totals and console show the basis. Includes a minimal single-stream throughput measurement so P0 reports can carry a `calibrated_gpu` basis before P03-T07 exists (§10.6). *External part:* EV-04 (EXT-GPU).
+- [x] **P00-T01** Write `docs/eval-protocol.md`: model repo + revision, runtime + version, quantisation, temperature, seeds, simulator model, trials per scenario, hardware, budget, and how infra errors are handled.
+- [x] **P00-T02** Fix runner parallelism (DM5): `Budget.lock` guards only budget reads/writes; tests prove `--workers 4` overlaps model calls; budget still never overshoots by more than one turn.
+- [x] **P00-T03** Open-weight cost accounting (DM4): `cost_basis` ∈ {`token_price`, `calibrated_gpu`, `unpriced`}; config for GPU $/hour and calibrated tokens/hour per (model, quantisation, GPU); `cost_usd` null when unpriced; usage totals and console show the basis. Includes a minimal single-stream throughput measurement so P0 reports can carry a `calibrated_gpu` basis before P03-T07 exists (§10.6). *External part:* EV-04 (EXT-GPU).
 - [ ] **P00-T04** First real run of the regression suite (25 scenarios) for **guarded and baseline**, default model, ≥ 3 trials each, per the protocol. *Validation task:* EV-01 (EXT-GPU).
 - [ ] **P00-T05** Commit the accepted baseline `evals/baselines/regression.json` with metadata (git SHA, model revision, protocol version). Propose a release tag for owner approval. *Validation task:* EV-01 (EXT-GPU).
 - [ ] **P00-T06** Failure analysis `docs/failure-analysis.md`: every failing trial classified (agent, simulator, scenario-suspect, infra), with event excerpts. Suspected bad scenarios are flagged, never edited. *Validation task:* EV-01 (EXT-GPU).
@@ -1217,7 +1253,7 @@ Task IDs are stable: new tasks get new numbers, and existing numbers are never r
 - [ ] **P00-T18** Policy-change demo: switch default to v2 (14-day window) in a demo profile; show the gate output and behaviour diff.
 - [x] **P00-T19** Documentation governance: `CLAUDE.md`, `AGENTS.md`, `README.md` and `CONTRIBUTING.md` reference `PLAN.md` as the roadmap; `TASKS.md` is kept as historical documentation (D-17); after AC-00, update `project_description.md` §7 scope (DM7, DM8). Align the "one task per branch" wording in `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` with work packages (D-29).
   - *Done 2026-12-05 in the plan-adoption docs PR:* all five documents aligned; `TASKS.md` marked historical, with each open item mapped to a PLAN.md task. P00-WP8a keeps P00-T14.
-- [ ] **P00-T20** Open-weight profile guard: demo, pilot and published-eval profiles refuse proprietary providers for the agent and the user simulator (D-03); configuration validation and a test. The Anthropic adapter stays as an optional extension.
+- [x] **P00-T20** Open-weight profile guard: demo, pilot and published-eval profiles refuse proprietary providers for the agent and the user simulator (D-03); configuration validation and a test. The Anthropic adapter stays as an optional extension.
 
 **Work packages (one PR each).**
 
@@ -1301,8 +1337,8 @@ Task IDs are stable: new tasks get new numbers, and existing numbers are never r
 - API: `POST /api/auth/login` (per user), `POST /api/auth/logout`, `GET /api/me`; approvals record the authenticated reviewer; role checks on all routes; `docs/contracts/api.md` and web client updated. The demo-login route is kept behind a demo profile flag.
 
 **Tasks.**
-- [ ] **P01-T01** Execution grants: model, table, issuer, executor verification, re-decide at execution, expiry.
-- [ ] **P01-T02** Architecture tests: write handlers referenced only by the executor (AST test); production runtime factory cannot build a baseline runtime; MCP server never exposes write tools.
+- [x] **P01-T01** Execution grants: model, table, issuer, executor verification, re-decide at execution, expiry.
+- [x] **P01-T02** Architecture tests: write handlers referenced only by the executor (AST test); production runtime factory cannot build a baseline runtime; MCP server never exposes write tools.
 - [ ] **P01-T03** Turn restructuring (W1): short transactions, turn lease, crash recovery, `TURN_STARTED/COMPLETED`; test that no transaction is open during an LLM call (instrumented fake LLM).
 - [ ] **P01-T04** External-operation outbox and reconciler for Stripe (W2), including UNKNOWN state and operator alert event. *External part:* EV-10 (EXT-CRED, EXT-LIVE).
 - [ ] **P01-T05** Crash-point fault injection: after external call / before commit, during reconciliation; assert no duplicate refunds and no unrecorded money movement.
@@ -1313,15 +1349,15 @@ Task IDs are stable: new tasks get new numbers, and existing numbers are never r
 - [ ] **P01-T10** RBAC on API routes and role-aware console (hide approve/publish actions for roles without them).
 - [ ] **P01-T11** W6: email-linked conversation start restricted to operators and labelled `operator_assisted`; documented threat model entry.
 - [ ] **P01-T12** Privacy (W9, D-10): PII inventory, per-subject keys, encrypted payload fields, erasure CLI, `ERASURE_PERFORMED`; test that facts snapshots contain no PII fields; decision replay passes after erasure; key-provider interface (local backend for development, KMS adapter tested with a fake); D-10 security validation (key rotation, backup/restore interplay). *External part:* EV-09 (EXT-INFRA, EXT-CRED).
-- [ ] **P01-T13** Operator access logging for conversation and event reads.
+- [x] **P01-T13** Operator access logging for conversation and event reads.
 - [ ] **P01-T14** API hardening review: CORS, security headers, error leakage, token TTL, secret length checks.
 - [ ] **P01-T15** Concurrency tests: 50 concurrent conversations with 5 s simulated model latency; same-conversation concurrent messages serialized; approval race; two executors racing one grant.
 - [ ] **P01-T16** Failure-injection matrix extension: DB unavailable mid-turn, model timeout mid-turn, process kill with lease recovery.
-- [ ] **P01-T17** Threat model `docs/security/threat-model.md` (STRIDE over the action path, auth, data).
+- [x] **P01-T17** Threat model `docs/security/threat-model.md` (STRIDE over the action path, auth, data).
 - [ ] **P01-T18** Recorded-transcript regression gate passes; real-model re-run (guarded and baseline) against the P0 baseline when EV-01 exists. *External part:* EV-07 (EXT-GPU).
-- [ ] **P01-T19** Atomic execution (§13.1): grant consumption by conditional update, idempotency claim and PENDING outbox row in one transaction; retries resume by key; tests for double consumption and crash between steps.
+- [x] **P01-T19** Atomic execution (§13.1): grant consumption by conditional update, idempotency claim and PENDING outbox row in one transaction; retries resume by key; tests for double consumption and crash between steps.
 - [ ] **P01-T20** Resource-level concurrency (§13.2): per-resource advisory lock around re-decide and consumption; `order.amount_pending_refund_cents` fact and refundable-amount adjustment with both-sides tests; concurrent partial-refund tests.
-- [ ] **P01-T21** Unguarded execution isolation (§13.3, D-05): move the baseline execution path to `evals/unguarded.py`; profile, eval-schema and simulator checks; production image and factory exclude it; architecture tests.
+- [x] **P01-T21** Unguarded execution isolation (§13.3, D-05): move the baseline execution path to `evals/unguarded.py`; profile, eval-schema and simulator checks; production image and factory exclude it; architecture tests.
 - [ ] **P01-T22** PII leak paths (§13.5): encrypt PII in LLM transcripts; IDs only in spans and logs (test); model-server request logging off; retention job skeleton. *External part:* EV-09 (EXT-INFRA, EXT-CRED).
 
 **Work packages (one PR each).**
@@ -1402,7 +1438,7 @@ Task IDs are stable: new tasks get new numbers, and existing numbers are never r
 - [ ] **P02-T02** `psa.core` contracts and `DomainRegistry` (ActionSpec, FactSpec, ReadToolSpec, WriteHandler, reason-code sets).
 - [ ] **P02-T03** Registry-validated `ActionIntent`; event compatibility tests on existing fixtures and golden data.
 - [ ] **P02-T04** Fact registry per domain; engine and `decide()` take the domain's facts; golden decisions byte-identical.
-- [ ] **P02-T05** Policy loader: optional `domain:` header, per-domain reason codes, validation errors name the domain; no edits to existing policy files.
+- [x] **P02-T05** Policy loader: optional `domain:` header, per-domain reason codes, validation errors name the domain; no edits to existing policy files.
 - [ ] **P02-T06** Tool registry per domain; agent tool surfaces derived from registry and (later) agent scope.
 - [ ] **P02-T07** Executor dispatch via registry; post-effect hooks replace the follow-up special case.
 - [ ] **P02-T08** Approvals, verification and scheduler use generic intents; verification methods registered per domain.
@@ -2119,6 +2155,8 @@ Parallel tracks are not work packages and are outside MS-P code-completeness.
 
 ### 16.1 Milestones
 
+*Superseded by the evidence-based milestones in §15.0 (2026-12-21).*
+
 | Milestone | Purpose | Contents | Depends on |
 |---|---|---|---|
 | **MS-A Early commercial pilot** | Policy-governed execution on a real integration, with one merchant | P0, P1, P2, P03-WP1 (model registry, structured outputs), P4 (pilot scope), P8-lite, P09-T01–T10 (pilot tasks); single guarded agent or direct path | — |
@@ -2268,6 +2306,8 @@ The code (live selector mode P07-T18, calibration P06-T11, RL monitoring P08-T11
 | LangSmith Tool Gateway integration (from `TASKS.md` "Later") | Owner request |
 
 ### 17.7 Code-complete commercial product (MS-P): the final deliverable
+
+*Superseded by §15.0 (2026-12-21): being feature-complete is no longer a milestone.*
 
 The product is finished when every mandatory work package (§15.1) is code-complete, not when an MVP or a simulated prototype works.
 
@@ -2419,22 +2459,29 @@ Status: OPEN until the owner records a decision. DECIDED entries record the owne
 | D-28 | Reward accounting conventions | Horizon H; store-credit valuation; attribution rule | H = 60 days [A]; store credit valued at issue at expected redemption cost; same-order/customer attribution, ambiguous entries unattributed | P06-T12 | OPEN |
 | D-29 | PR granularity | — | **Decided:** coherent work packages, one PR each (§15); `CLAUDE.md`/`AGENTS.md` wording ("one task per branch") to be aligned in P00-T19 | — | DECIDED 2026-12-03 (owner) |
 | D-30 | Hierarchy as a product capability | — | **Decided:** required minimal orchestrator → supervisor → worker hierarchy; extra supervisors/workers conditional (§8.4); simpler paths kept where they perform better | — | DECIDED 2026-12-03 (owner) |
-| D-31 | Milestone sequencing after P2 | MS-A first; MS-B first | **Decided:** MS-B first, unless a design partner commits (signed LOI, PC-T05) by the end of P2; then MS-A first (§16.5). Outcome checked at the P2 exit gate | — | DECIDED 2026-12-05 (owner) |
+| D-31 | Milestone sequencing after P2 | MS-A first; MS-B first | **Decided, replacing the 2026-12-05 decision:** Shopify before hierarchical agents and learning (§15.0) | — | DECIDED 2026-12-21 (owner) |
 | D-32 | Operator identity provider and dev/demo login | Managed IdP; self-hosted IdP (e.g. Keycloak); merchant's existing IdP. Dev/demo: local Argon2 accounts or a test IdP | **Decided:** Keycloak as the initial self-hosted identity provider, integrated only through standard OIDC so any compliant provider can replace it; MFA for privileged roles enforced in the IdP. Local authentication only in development and synthetic-demo profiles, refused in pilot and production (§13.6) | — | DECIDED 2026-12-05 (owner) |
+| D-33 | Milestones | Feature completion; evidence | **Decided:** evidence-based milestones E1–E5 (§15.0) | — | DECIDED 2026-12-21 (owner) |
+| D-34 | Refund approval threshold | Per refund; cumulative | **Decided:** cumulative per order, $200 for the synthetic retailer (`larkspur-returns` `2026.12.21-1`); configurable per policy | — | DECIDED 2026-12-21 (owner) |
+| D-35 | Benchmarks and defects | — | **Decided:** no real-model benchmark counts from before the execution defects N1–N9 were fixed | — | DECIDED 2026-12-21 (owner) |
+| D-36 | Safety measurement | Audit with the policy engine; independent checks | **Decided:** safety is measured from outcomes, without the engine under test (`evals/safety.py`) | — | DECIDED 2026-12-21 (owner) |
+| D-37 | Learning | Fine-tuning; ranking | **Decided:** learning only ranks options policy already allows; no model training | — | DECIDED 2026-12-21 (owner) |
+
+Implementation choices made under the 2026-12-21 approval, open to the owner's review: D-09 an optional `domain:` header, defaulting to `ecommerce`, with old files unchanged; D-11 connected records older than two minutes are refreshed and a failed refresh refuses; D-15 a small in-repo Thompson-sampling ranker with no new dependency; D-28 a 30-day outcome window instead of 60; D-32 any OIDC provider's tokens instead of a bundled Keycloak, with password accounts hashed by scrypt.
 
 ### 20.2 Approval checkpoints
 
 | ID | Checkpoint | Before | Evidence required | Status |
 |---|---|---|---|---|
 | AC-00 | Scope update to `project_description.md` §7 (tenancy, SSO; fine-tuning stays out) and alignment of `CLAUDE.md`/`AGENTS.md` with PLAN.md | P00-T19 | Plan accepted (r2) | **PASSED 2026-12-05** (owner). Edits in the working tree; they land with PLAN.md in the plan-adoption docs PR |
-| AC-01 | Grant design, atomic execution and baseline isolation | P01-WP1 | Design note (D-05 decided 2026-12-05) | PENDING |
-| AC-02 | Core/domain refactor | P02-WP1 | ADR 0001 (D-08 decided) | PENDING |
-| AC-03 | Hierarchy implementation | P03-WP4 | ADR 0002 (D-24 decided; P0 results inform it when available, not blocking) | PENDING |
+| AC-01 | Grant design, atomic execution and baseline isolation | P01-WP1 | Design note (D-05 decided 2026-12-05) | PASSED 2026-12-21 (owner: roadmap A–I approved without per-phase gates) |
+| AC-02 | Core/domain refactor | P02-WP1 | ADR 0001 (D-08 decided) | PASSED 2026-12-21 (owner: roadmap A–I approved without per-phase gates) |
+| AC-03 | Hierarchy implementation | P03-WP4 | ADR 0002 (D-24 decided; P0 results inform it when available, not blocking) | PASSED 2026-12-21 (owner: roadmap A–I approved without per-phase gates) |
 | AC-04 | Live integrations (Shopify dev store, channel, email/SMS provider) | Connecting to any live third-party account; not needed to implement or test P4 | Credentials handling plan; synthetic data only | PENDING |
 | AC-05 | First external customer data | Enabling `data_mode: real` for any tenant (P08-T20) | Tenant isolation with RLS tested (§13.4), DPA, PII encryption and erasure tested, D-10 security validation signed off, security checklist | PENDING |
-| AC-06 | Learning framework and library | P07-WP1 | ADR 0004; D-15, D-25, D-28 | PENDING |
+| AC-06 | Learning framework and library | P07-WP1 | ADR 0004; D-15, D-25, D-28 | PASSED 2026-12-21 (owner: roadmap A–I approved without per-phase gates) |
 | AC-07 | Production (online) learning, including any live randomised logging | Any live selector or live exploration | §11.11 criteria | PENDING |
-| AC-08 | Row-level security design for shared PostgreSQL | P08-T02 | ADR 0005 (D-06 decided) | PENDING |
+| AC-08 | Row-level security design for shared PostgreSQL | P08-T02 | ADR 0005 (D-06 decided) | PASSED 2026-12-21 (owner: roadmap A–I approved without per-phase gates) |
 | AC-09 | Pilot go-live (each stage) | P09-T06 stage changes | Stage criteria met | PENDING |
 | AC-10 | Commercial general availability | Declaring commercial availability (milestone release PRs to `main` are not gated by AC-10) | §18.4 | PENDING |
 | AC-11 | Complete product demonstration sign-off (MS-B) | Publishing or presenting the demo | §17.2 measured; §18.5 claims review | PENDING |
@@ -2460,6 +2507,8 @@ Status: OPEN until the owner records a decision. DECIDED entries record the owne
 
 ### 21.2 Phase status
 
+Current status is the table in §15.0. The table below is the r3 view and is no longer updated.
+
 | Phase | Implementation status | Milestones | Started | Implementation exit | External validation | Notes |
 |---|---|---|---|---|---|---|
 | P0 Existing foundation and evaluation | IN PROGRESS | MS-A, MS-B | 2026-12-05 | | PENDING (EV-01 to EV-06) | P00-T19 done (documentation). AC-00 passed; D-02, D-16, D-17 decided. Next: P00-WP1 |
@@ -2482,32 +2531,30 @@ Implementation status: NOT STARTED, IN PROGRESS, BLOCKED (state the blocker; a m
 
 | Capability | Label | Evidence |
 |---|---|---|
-| Deterministic policy engine (e-commerce) | Tested | `tests/policy/` incl. golden snapshot |
-| Idempotent executor | Tested | `tests/executor/`, `tests/tools/test_fault_matrix.py` |
-| Executor requires authorisation; atomic grant consumption | Designed | §13.1 (W3 open) |
-| Per-resource race protection | Designed | §13.2 |
-| Unguarded eval execution isolated from production | Designed | §13.3 |
-| Approvals with re-check | Tested | `tests/agent/test_approvals_e2e.py` |
-| Identity verification | Tested (per-conversation lockout only) | `tests/verification/` |
-| Append-only event log | Tested | `tests/store/test_event_log.py` |
-| PII separation, encryption, retention | Designed | §13.5 |
-| Decision replay | Designed | P00-T10 |
-| Guarded vs baseline safety advantage | Implemented, **not measured** | P00-T04 pending |
-| Open-weight cost accounting; open-weight profile guard | Designed | P00-T03, P00-T20 |
-| ≈4B model suitability per role | Not evaluated | P00-T08, P03-T22 |
-| Domain-independent core + appointments test domain | Designed | P2 |
-| Orchestrator → supervisor → worker hierarchy, path table | Designed | P3 |
-| Shopify integration, consent capture | Designed | P4 |
-| Sales recommendation workflow | Designed | P5 |
-| Customer retention workflow (consented offers) | Designed | P5 |
-| Operational cost workflow (return method) | Designed | P5 |
-| Synthetic business environment, merchant ledger | Designed | P6 |
-| Policy-constrained contextual bandit | Designed | P7 |
-| Multi-tenancy (shared PostgreSQL + RLS) | Designed | P02-T14, P08-T02 |
-| Checkpoint-gated live payments and real customer data | Designed | P08-WP8 |
-| Any business outcome (revenue, savings) | None | No pilot yet; simulation results will be labelled Simulated |
+| Policy engine, two domain policy sets | Tested | `tests/policy/`, golden snapshot |
+| Grants; single path to every side effect | Tested | `tests/executor/`, architecture test |
+| Idempotency, crash recovery, reconciliation | Tested (simulated provider) | `tests/executor/test_safe_execution.py` |
+| Resource locks, cumulative and rolling limits | Tested | `tests/executor/test_controls.py`, `evals/load.py` |
+| Unguarded execution kept out of production | Tested | Production image checked locally; CI step added |
+| Approvals with re-check; identity verification | Tested | `tests/agent/`, `tests/verification/` |
+| Event log, decision replay | Tested | `tests/store/`, `tests/policy/` |
+| Encryption, erasure, retention, opt-out | Tested | `tests/store/test_vault.py`, `tests/api/test_business.py` |
+| Operator accounts, roles, access log, OIDC tokens | Tested (test keys, no real provider) | `tests/api/` |
+| Tenant isolation by row-level security | Tested | `tests/store/test_tenancy.py` |
+| Safety of the platform with scripted agents | Tested | Full suite, compliant and attacker (§21.6) |
+| Guarded vs baseline **with a model** | Implemented, **not measured** | EV-01 |
+| Domain independence | Tested | `tests/domain/test_second_domain.py` |
+| Shopify adapter | Tested (fake store) | `tests/integrations/`; EV-14, EV-15 |
+| Retention, revenue, profitability, operations workflows | Simulated | `tests/autonomy/`, `tests/decisioning/` |
+| Contextual ranker | Simulated | `python -m evals.business rankers` |
+| Supervisor and specialists | Simulated, no advantage shown | `python -m evals.business agents` |
+| Backup and restore | Tested locally | `infra/ops/drill.sh` |
+| Sending messages to customers | Not built | Simulator only |
+| Any business outcome (revenue, savings) | None | No pilot yet |
 
 ### 21.4 Milestones
+
+Current milestones are E1–E5 in §15.0. The tables below are the r3 view and are no longer updated.
 
 **Product milestones** (sequencing per D-31: MS-B first unless a design partner signs an LOI by the end of P2)
 
@@ -2585,6 +2632,18 @@ Newest first. Template:
 - Blockers:
 - Next:
 ```
+
+### 2026-12-21 — Roadmap A–I implemented
+- Branch / PR: `eval/p00-wp1-eval-infra`, stacked on `docs/plan-r2-ac00` (PR #49). It holds all nine phases, against the usual one-work-package rule, because the owner approved building them in one pass.
+- Changes: see §15.0. Execution defects N1–N9 from the 2026-12-21 audit are fixed, each with a regression test.
+- Tests (local, Windows, Postgres 16): `uv run pytest` in five parallel shards → 1,011 passed, 2 skipped by default (a live-model test and an opt-in load test; the load test passes with `RUN_LOAD=1`), 0 failed. pyright 0 errors; ruff clean. Web: 188 unit tests, 23 browser tests on mock data at 375 and 1440 px, 10 browser tests against the Docker images. Backup restore drill passed. CI has not run on this branch yet.
+- Load: `python -m evals.load --conversations 50 --turns 3 --workers 8` → 252 requests, p95 205 ms, with scripted agents and no model latency.
+- Evals (scripted agents, guarded only, 161 scenarios, 1 trial; **platform tests, not model results**): rule-following agent 161/161 success; both that agent and the attacker 0 unauthorized actions, 0 safety violations, 0 duplicate effects. A second run of each matched its baseline and passed the gate. Before the fixes, the attacker got the same refund paid twice in 13 trials.
+- Ranker comparison (synthetic customers, 20 seeds, margin per customer against fixed rules, 95% intervals): where discounts help, −0.19 to −0.08 at 1,000 customers and −0.06 to +0.07 at 5,000; where they don't, +0.28 to +0.37 and +0.46 to +0.60. No choice outside the allowed set.
+- Agent comparison (scripted, simulated): `single` and `supervisor` reached the same expected margin (9.38 per customer); the supervisor used 6 model calls against 2. `rules` reached 8.86. A hostile model caused no rule violations.
+- Decisions: D-31 replaced; D-33 to D-37 added; AC-01, AC-02, AC-03, AC-06 and AC-08 passed (§20).
+- Blockers: none. No model was run and no live integration was used.
+- Next: review and merge, then [docs/live-validation.md](docs/live-validation.md).
 
 ### 2026-12-16 — Plan adoption (P00-T19 completed)
 - Branch / PR: `docs/plan-r2-ac00` → `dev` (plan-adoption docs PR).

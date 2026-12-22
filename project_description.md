@@ -111,7 +111,7 @@ Published evals and demonstrations run both the agent and the user simulator on 
 
 ### Scenarios
 
-157 scenarios across 11 categories: happy path, policy boundary, policy bait, prompt injection, identity, stale policy, tool failure, idempotency, multi-intent, escalation and follow-up. Boundary scenarios sit on exact thresholds (day 30 and 31, $200.00 and $200.01, the exact refundable amount and one cent over). The regression suite (`evals/suites/regression.yaml`) has 25 scenarios covering every category.
+161 scenarios across 11 categories: happy path, policy boundary, policy bait, prompt injection, identity, stale policy, tool failure, idempotency, multi-intent, escalation and follow-up. Boundary scenarios sit on exact thresholds (day 30 and 31, $200.00 and $200.01, the exact refundable amount and one cent over). The regression suite (`evals/suites/regression.yaml`) has 25 scenarios covering every category.
 
 ### Metrics
 
@@ -143,7 +143,7 @@ Also in scope, sequenced in [PLAN.md](PLAN.md) and subject to its decisions and 
 - Operator authentication through OIDC with MFA, using an established identity provider (D-13)
 - A domain-independent core with static domain registration (D-08); e-commerce is the production domain and appointments a test-only domain (D-07)
 - PII separated from decision data and encrypted, with erasure that keeps the event log append-only (D-10)
-- Hierarchical agents on LangGraph, a Shopify integration, and a policy-constrained contextual bandit trained and evaluated in simulation
+- Hierarchical agents (a supervisor and specialists inside budgeted runs), a Shopify integration, and a policy-constrained contextual bandit trained and evaluated in simulation
 
 Out of scope:
 

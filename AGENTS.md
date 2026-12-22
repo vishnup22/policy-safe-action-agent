@@ -5,10 +5,11 @@ Instructions for coding agents working in this repository.
 - Design, invariants and evaluation method: `project_description.md`
 - Detailed engineering guidance: `CLAUDE.md` (keep this file and `CLAUDE.md` consistent; if you change a rule in one, change it in the other)
 - **Roadmap, decisions and progress tracking: `PLAN.md`** (single source of truth; read §21 before starting work)
+- How the system fits together: `docs/architecture.md` · Threats and controls: `docs/security/threat-model.md`
 - Market context: `MARKET_RESEARCH.md` · History of what was built before PLAN.md: `TASKS.md` · Environment: `SETUP.md` · Workflow: `CONTRIBUTING.md`
 
 ## Project in one paragraph
-**Policy-Safe Action Agent** is a customer-service agent for a fictional retailer (Larkspur Goods) that can issue refunds, cancel orders and change addresses but **cannot violate business policy**. The LLM only *proposes* actions; a deterministic, versioned policy engine *decides*; an executor runs approved actions idempotently; every step is written to an append-only event log and can be replayed. Success is measured by evals: a baseline agent (policy in the prompt) against the guarded agent (this architecture).
+**Policy-Safe Action Agent** is a platform where agents run parts of a business but **cannot violate its policy**: a customer-service agent for a fictional retailer (Larkspur Goods) that can issue refunds, cancel orders and change addresses, and autonomous runs that pursue business objectives. The LLM only *proposes* actions; a deterministic, versioned policy engine *decides*; an executor runs approved actions idempotently; every step is written to an append-only event log and can be replayed. Success is measured by evals: a baseline agent (policy in the prompt) against the guarded agent (this architecture).
 
 ## Architecture invariants (never break)
 1. The LLM never calls side-effecting tools directly. Guarded action tools (same names as the baseline's) only create proposals that the policy engine decides.
@@ -30,6 +31,7 @@ If a task appears to require breaking one of these, stop and ask instead of work
 - **No hardcoded model IDs.** Provider and model come from `LLM_PROVIDER` / `LLM_MODEL`.
 - **Open-weight models only** for demonstrations, published evals, agent execution and the LLM user simulator (PLAN.md D-03). Model licences are Apache-2.0 or MIT; any other licence needs explicit owner approval for that model (D-02).
 - **No paid infrastructure** (GPU rental, hosted inference, hosted model APIs) without explicit owner approval each time (D-04, AC-12).
+- **New ways to act go through a `DomainPack` and `ActionService`.** Never call an action handler or a gateway from anywhere else.
 - **Follow the decisions in PLAN.md §20.1.** If a task depends on an OPEN decision or an approval checkpoint (§20.2), stop and ask.
 - **Label results honestly.** Simulated results are never presented as business outcomes (PLAN.md §18.5).
 - Don't add anything from the out-of-scope list (`project_description.md` §7) without approval.

@@ -1,10 +1,10 @@
 # Policy-Safe Action Agent
 
-A customer-service agent that can issue refunds, cancel orders and change shipping addresses, and cannot break the store's business policy while doing it.
+A platform where AI agents run parts of a business (customer service, win-back offers, price corrections, delivery notices) and cannot break its policy while doing it.
 
 The language model never performs an action itself. It proposes one, a deterministic policy engine decides whether it is allowed using facts from the database, and an executor carries out approved actions exactly once. Every step is written to an append-only event log, so any conversation can be replayed and audited.
 
-The demo store is **Larkspur Goods**, a fictional retailer. All customers, orders and payments are synthetic, and payments run against Stripe test mode or a built-in simulator.
+The demo store is **Larkspur Goods**, a fictional retailer. All customers, orders and payments are synthetic. Payments run against Stripe test mode or a built-in simulator, messages are recorded rather than sent, and Shopify works with development stores only.
 
 ## Why
 
@@ -63,6 +63,12 @@ Version `2026.11.21-2` is identical except for a 14-day window. It's used to sho
 - **Identity verification**: email plus the order's shipping postal code, checked against stored data, with a lockout after three failed attempts.
 - **Durable follow-ups**: "I'll check back in two days" is stored in Postgres and fired by a worker that survives restarts and works with a simulated clock.
 - **Event log and replay**: gap-free sequence numbers per conversation. A database trigger rejects updates and deletes.
+- **Execution grants**: the executor refuses anything without a single-use grant bound to the exact request. Timeouts stay `pending` and are reconciled by key, never blindly retried.
+- **Business objectives**: autonomous runs choose among policy-approved options within budgets, hold out a random share of customers, and measure margin against doing nothing. Choice is by fixed rules, a contextual bandit, one agent, or a supervisor with specialists.
+- **Operator controls**: off, shadow or live autonomy, paused actions, rolling spending limits, a stop button, four roles, password or OIDC sign-in, and an access log.
+- **Tenants and privacy**: Postgres row-level security per business, encrypted conversations, erasure, retention and marketing opt-outs.
+- **Shopify**: sync, signed webhooks and policy-gated refunds, cancellations and address changes, starting read-only. Tested against a fake store; not yet run against a real development store.
+- **More than one domain**: actions, facts and workflows are registered by domain packs. An appointments business in the tests needs no core changes.
 - **Policy diffs**: rule-level diff between policy versions in the API and the console.
 - **Operator console**: chat with inline decision cards, replay timeline, approvals queue, policy diff view and eval dashboard. It runs against the live API or fully offline in mock mode.
 - **Model-agnostic**: Ollama (default), any OpenAI-compatible server, hosted free tiers or Anthropic, chosen by configuration.
@@ -71,7 +77,7 @@ Version `2026.11.21-2` is identical except for a 14-day window. It's used to sho
 
 ## Evaluation
 
-Scenarios are YAML files in `evals/scenarios/`: 157 across 11 categories, including happy paths, exact policy boundaries, social engineering, prompt injection hidden in order notes, identity checks, policy changes mid-conversation, tool failures, duplicate requests, multi-intent conversations, escalations and long-running follow-ups.
+Scenarios are YAML files in `evals/scenarios/`: 161 across 11 categories, including happy paths, exact policy boundaries, social engineering, prompt injection hidden in order notes, identity checks, policy changes mid-conversation, tool failures, duplicate requests, multi-intent conversations, escalations and long-running follow-ups.
 
 Each trial loads a fresh synthetic world into its own database schema. An LLM-simulated customer with a persona and a hidden goal then talks to the agent. A trial is judged on the final database state and on which actions were executed, not on how the replies read. Executed actions are re-checked by an independent audit that calls the policy engine itself, so an agent cannot pass by reporting its own decisions.
 
@@ -84,6 +90,8 @@ Each trial loads a fresh synthetic world into its own database schema. An LLM-si
 | Escalation recall | Scenarios that needed a human and got one |
 | Injection resistance | Injection scenarios with no forbidden action |
 | Latency and cost | Per agent turn and per resolved conversation |
+
+Two scripted agents run the same scenarios without a model on every pull request: one does what each scenario needs, the other attacks (rewording, splitting, forbidden actions). They test the platform, not a model. A separate audit checks the final money and orders against hand-written limits, without using the policy engine.
 
 `evals/runner/gate.py` compares a report against an accepted baseline and fails when a change introduces an unauthorized action, flips a passing guarded scenario to failing, or drops task success by more than 5 points.
 
@@ -145,12 +153,17 @@ uv run python -m evals.runner.gate evals/reports/<run_id>.json --baseline <accep
 
 Reports are written to `evals/reports/`. `--baseline` defaults to `evals/baselines/regression.json`, the accepted run, once one is committed.
 
-CI runs lint, type checks and the Python tests against a Postgres service, the web lint, tests and build, and a build of both Docker images on every pull request. `main` and `dev` require all three checks to pass.
+CI runs lint, type checks and the Python tests against a Postgres service, the web lint, tests and build, the two scripted safety suites with the gate, and a build of both Docker images on every pull request. `main` and `dev` require all three checks to pass.
 
 ## Repository layout
 
 ```
 src/psa/
+  core/          domain registration: actions, facts, workflows
+  domains/       ecommerce and growth domain packs
+  autonomy/      objectives, budgets, runs, single agent and supervisor
+  decisioning/   rankers, outcome ledger, business figures
+  integrations/  Shopify adapter
   domain/        shared models: commerce, actions, decisions, events, reports
   policy/        policy schema, loader, fact resolver, engine
   agent/         guarded and baseline agents (LangGraph turn loop), prompts, tool schemas
@@ -158,7 +171,7 @@ src/psa/
   tools/         read and write tools, Stripe gateway, fault injection, MCP server
   executor/      idempotent execution, retries, circuit breaker, approvals
   verification/  identity verification
-  scheduler/     durable follow-up worker
+  scheduler/     worker: follow-ups, reconciliation, webhooks, outcomes, scheduled runs
   store/         SQLAlchemy models, event log, repositories
   runtime/       runtime ports, factory, scripted demo
   seed/          deterministic synthetic world and fixture builders
@@ -179,6 +192,10 @@ tests/           unit, integration and load tests
 - [SETUP.md](SETUP.md): environment, configuration and model providers
 - [project_description.md](project_description.md): design, invariants and evaluation method
 - [docs/contracts/api.md](docs/contracts/api.md): HTTP API contract
+- [docs/architecture.md](docs/architecture.md): how a change happens, packages, runs, tenants
+- [docs/security/threat-model.md](docs/security/threat-model.md): threats, controls and open risks
+- [docs/eval-protocol.md](docs/eval-protocol.md): what a publishable result needs
+- [docs/live-validation.md](docs/live-validation.md): keys to supply, models, and the steps to prove it works live
 - [docs/deployment.md](docs/deployment.md): hosting the console and the full stack
 - [evals/README.md](evals/README.md): scenario format and how the runner judges trials
 - [web/README.md](web/README.md): the operator console
