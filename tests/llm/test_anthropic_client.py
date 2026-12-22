@@ -9,7 +9,7 @@ import pytest
 
 from psa.llm import ToolOutput, ToolSpec
 from psa.llm.anthropic_client import FALLBACK_BETA, AnthropicClient
-from psa.llm.pricing import cost_usd
+from psa.llm.pricing import CostBasis, call_cost
 from psa.llm.types import Usage
 
 
@@ -99,6 +99,7 @@ def test_response_mapping_keeps_assistant_content_unchanged() -> None:
         "content": [thinking.to_dict(), text.to_dict(), call.to_dict()],
     }
     assert response.cost_usd == pytest.approx(0.004 + 0.01)
+    assert response.cost_basis is CostBasis.TOKEN_PRICE
     assert response.usage.input_tokens == 1000
 
 
@@ -125,11 +126,12 @@ def test_bad_configuration_rejected(kwargs: dict[str, Any]) -> None:
 
 def test_pricing_override_and_unknown_model(monkeypatch: pytest.MonkeyPatch) -> None:
     usage = Usage(input_tokens=1_000_000, output_tokens=1_000_000)
-    assert cost_usd("unknown-model", usage) == 0.0
+    unknown = call_cost("anthropic", "unknown-model", usage)
+    assert (unknown.usd, unknown.basis) == (None, CostBasis.UNPRICED)
     monkeypatch.setenv("LLM_PRICE_MY_MODEL", "1,2")
-    assert cost_usd("my-model", usage) == pytest.approx(3.0)
+    assert call_cost("groq", "my-model", usage).usd == pytest.approx(3.0)
     cached = Usage(cache_read_input_tokens=1_000_000)
-    assert cost_usd("claude-opus-5-5", cached) == pytest.approx(0.4)
+    assert call_cost("anthropic", "claude-opus-5-5", cached).usd == pytest.approx(0.4)
 
 
 def test_client_from_env_rejects_unknown_provider(monkeypatch: pytest.MonkeyPatch) -> None:

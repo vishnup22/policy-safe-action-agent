@@ -13,19 +13,38 @@ from tests.store.conftest import SchemaFactory, alembic_config
 pytestmark = pytest.mark.db
 
 EXPECTED_TABLES = {
+    "access_log",
     "alembic_version",
     "approvals",
+    "circuit_breakers",
+    "connections",
+    "consents",
+    "conversation_keys",
     "conversations",
     "customers",
     "events",
+    "execution_grants",
+    "external_records",
     "follow_ups",
     "idempotency_keys",
     "llm_transcripts",
+    "objectives",
+    "offers",
+    "operators",
     "order_items",
     "orders",
+    "outcomes",
+    "products",
+    "rate_limits",
     "refunds",
+    "runs",
     "shipments",
+    "spending_limits",
     "store_credits",
+    "support_tickets",
+    "tenants",
+    "treatments",
+    "webhook_deliveries",
 }
 
 

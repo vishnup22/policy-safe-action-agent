@@ -12,6 +12,7 @@ from alembic import context
 from sqlalchemy import Connection
 
 from psa.store import models as _models  # noqa: F401  (registers tables on Base.metadata)
+from psa.store import platform as _platform  # noqa: F401
 from psa.store.db import Base, database_url, make_engine
 
 config = context.config

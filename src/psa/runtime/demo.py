@@ -27,6 +27,7 @@ from psa.llm import ScriptedLLM, Step
 from psa.runtime.factory import build_runtime
 from psa.runtime.ports import RuntimeConfig, SessionStart
 from psa.store import CommerceRepo, make_engine, make_session_factory, transaction
+from psa.store.vault import vault_from_env
 from psa.tools import SimulatedStripe
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
@@ -34,7 +35,7 @@ NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
 def main(argv: list[str]) -> int:
     system = SystemUnderTest(argv[0]) if argv else SystemUnderTest.GUARDED
-    sessions = make_session_factory(make_engine())
+    sessions = make_session_factory(make_engine(), vault_from_env())
     suffix = secrets.token_hex(3)
     customer_id, order_id = f"cus_demo{suffix}", f"ord_demo{suffix}"
     address = Address(
@@ -89,7 +90,7 @@ def main(argv: list[str]) -> int:
         ]
     )
     runtime = build_runtime(
-        RuntimeConfig(system=system, policy_version="2026.11.21-1"),
+        RuntimeConfig(system=system, policy_version="2026.12.21-1"),
         sessions=sessions,
         clock=SimulatedClock(NOW),
         llm=llm,

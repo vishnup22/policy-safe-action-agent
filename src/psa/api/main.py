@@ -15,6 +15,7 @@ from psa.api.auth import Settings
 from psa.clock import SystemClock
 from psa.runtime.factory import build_runtime
 from psa.store import make_engine, make_session_factory
+from psa.store.vault import vault_from_env
 from psa.tracing import configure_tracing
 
 
@@ -22,7 +23,7 @@ def build_app(settings: Settings | None = None, database_url: str | None = None)
     configure_tracing("psa-api")
     return create_app(
         runtime_factory=build_runtime,
-        sessions=make_session_factory(make_engine(database_url)),
+        sessions=make_session_factory(make_engine(database_url), vault_from_env()),
         clock=SystemClock(),
         settings=settings or Settings(),  # pyright: ignore[reportCallIssue] - fields come from env
     )

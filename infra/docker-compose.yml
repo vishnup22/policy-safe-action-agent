@@ -47,6 +47,11 @@ services:
       - "${PSA_API_PORT:-8000}:8000"
     volumes:
       - ../evals/reports:/app/evals/reports:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -54,6 +59,7 @@ services:
   scheduler:
     <<: *app
     command: ["python", "-m", "psa.scheduler"]
+    restart: unless-stopped
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -65,6 +71,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://localhost:${PSA_API_PORT:-8000}
         NEXT_PUBLIC_API_MODE: live
+        NEXT_PUBLIC_DEMO_LOGIN: "true"
     ports:
       - "${PSA_WEB_PORT:-3000}:3000"
     depends_on:

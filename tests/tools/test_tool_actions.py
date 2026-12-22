@@ -237,7 +237,11 @@ def test_stripe_gateway_creates_test_payment_then_refunds_with_idempotency() -> 
     assert [c[0] for c in fake.calls] == ["payment_intents", "refunds"]
     assert fake.calls[0][1]["payment_method"] == "pm_card_visa"
     assert fake.calls[1][2] == {"idempotency_key": "idem_k"}
-    assert fake.calls[1][1] == {"payment_intent": "pi_test_1", "amount": 500}
+    assert fake.calls[1][1] == {
+        "payment_intent": "pi_test_1",
+        "amount": 500,
+        "metadata": {"psa_key": "idem_k"},
+    }
 
 
 def test_stripe_gateway_uses_existing_payment_intent() -> None:

@@ -80,6 +80,13 @@ class OrderItem(_Frozen):
         return self.quantity * self.unit_price_cents
 
 
+class PastRefund(_Frozen):
+    """One earlier refund on an order, as the policy facts see it."""
+
+    amount_cents: int = Field(gt=0)
+    item_skus: tuple[str, ...] = ()
+
+
 class Shipment(_Frozen):
     shipment_id: str = Field(pattern=r"^shp_[a-z0-9]{6,}$")
     order_id: str

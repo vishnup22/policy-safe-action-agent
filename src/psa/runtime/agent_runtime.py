@@ -1,8 +1,8 @@
 """AgentRuntime implementation shared by the baseline and guarded systems.
 
-Each public call is ONE database transaction: the user message, every tool call, proposal,
-decision and execution, the agent reply and the updated LLM transcript commit together.
-The conversation row is locked for the turn, so turns of one conversation never interleave.
+A turn is a series of short transactions under a conversation lease (`psa.runtime.turn`).
+No transaction is open during a model call or a payment call. Every action goes through
+`psa.executor.ActionService`.
 """
 
 from __future__ import annotations
@@ -10,21 +10,31 @@ from __future__ import annotations
 from sqlalchemy.orm import Session, sessionmaker
 
 from psa.agent import BaselineAgent, GuardedAgent
-from psa.agent.agents import _AgentBase
 from psa.clock import Clock
-from psa.domain import DecisionOutcome, EventType, SystemUnderTest
-from psa.executor import Executor, resolve_approval
+from psa.domain import EventType, SystemUnderTest
+from psa.executor import (
+    ActionService,
+    ApprovalError,
+    ApprovalOutcome,
+    ExecutionStatus,
+    Executor,
+    SharedCircuitBreaker,
+    UnguardedIssuer,
+)
+from psa.executor.controls import active_policy
+from psa.integrations.external import External
 from psa.llm import LLMClient, LLMError
-from psa.policy import PolicyRegistry, PolicySet, SessionContext, decide
+from psa.policy import PolicyRegistry, PolicySet
 from psa.runtime.ports import (
     ApprovalResolution,
     RuntimeConfig,
     SessionStart,
     TurnResult,
 )
-from psa.store import CommerceRepo, EventLog, UnknownConversationError, transaction
-from psa.store.models import ConversationRow, LLMTranscriptRow
-from psa.tools import FaultInjector, PaymentsGateway, ToolContext
+from psa.runtime.turn import Turn
+from psa.store import EventLog, transaction
+from psa.store.models import ApprovalRow, ConversationRow, LLMTranscriptRow
+from psa.tools import FaultInjector, Workspace
 from psa.tools.faults import FaultInjectingPayments
 from psa.tracing import tracer
 from psa.usage import turn_metrics
@@ -32,6 +42,14 @@ from psa.usage import turn_metrics
 LLM_ERROR_REPLY = (
     "I'm sorry, I'm having trouble right now. Please try again in a moment, or I can connect "
     "you with a team member."
+)
+REJECTED_REPLY = "A team member reviewed your request and wasn't able to approve it."
+NO_LONGER_ALLOWED_REPLY = (
+    "Your request was approved, but it no longer meets store policy, so it wasn't processed."
+)
+APPROVED_REPLY = "Good news: a team member approved your request and it has been processed."
+APPROVED_PENDING_REPLY = (
+    "A team member approved your request. It's still being processed; we'll confirm here."
 )
 
 
@@ -43,18 +61,29 @@ class PolicySafeRuntime:
         sessions: sessionmaker[Session],
         clock: Clock,
         llm: LLMClient,
-        payments: PaymentsGateway,
+        external: External,
         registry: PolicyRegistry,
-        executor: Executor | None = None,
+        unguarded: UnguardedIssuer | None = None,
     ) -> None:
+        if config.system is SystemUnderTest.BASELINE and unguarded is None:
+            raise PermissionError("the baseline system is only available to evals")
         self._config = config
         self._sessions = sessions
         self._clock = clock
         self._llm = llm
         self._registry = registry
-        self._executor = executor or Executor(clock)
         self._faults = FaultInjector(config.faults)
-        self._payments = FaultInjectingPayments(payments, self._faults)
+        gateways = external.gateways()
+        executor = Executor(
+            clock,
+            gateways={
+                **gateways,
+                "payments": FaultInjectingPayments(gateways["payments"], self._faults),
+            },
+            breaker=SharedCircuitBreaker(sessions, clock),
+            allow_unguarded=config.system is SystemUnderTest.BASELINE,
+        )
+        self._service = ActionService(executor, unguarded, external.refresh)
         registry.get(config.policy_set, config.policy_version)  # fail fast on bad version
 
     # ------------------------------------------------------------------ AgentRuntime
@@ -98,38 +127,31 @@ class PolicySafeRuntime:
             return result
 
     def _handle_user_message(self, conversation_id: str, text: str) -> TurnResult:
-        with transaction(self._sessions) as db:
-            row, transcript_row, log, first_seq = self._open(db, conversation_id)
-            log.append(
-                conversation_id,
-                EventType.USER_MESSAGE,
-                at=self._clock.now(),
-                payload={"text": text},
-            )
-            agent = self._agent(db, log, row)
-            transcript = [*transcript_row.messages, self._llm.user_message(text)]
-            pending: str | None = None
-            infrastructure_error: str | None = None
+        ws = self._workspace(conversation_id)
+        turn = Turn.start(ws, self._llm, text)
+        guarded = self._config.system is SystemUnderTest.GUARDED
+        agent = (GuardedAgent if guarded else BaselineAgent)(
+            llm=self._llm, ws=ws, service=self._service, max_steps=self._config.max_agent_steps
+        )
+        infrastructure_error: str | None = None
+        try:
             try:
-                outcome = agent.run(transcript)
-                transcript, reply = outcome.state["transcript"], outcome.state["reply"]
-                pending = outcome.pending_approval_id
+                state = agent.run(turn.transcript, on_step=turn.save).state
+                reply = state["reply"]
+                turn.finish(reply, state["transcript"])
             except LLMError as exc:
+                # What was already done stays in the saved transcript for the next turn.
                 reply = LLM_ERROR_REPLY
                 infrastructure_error = f"llm: {exc}"[:500]
-            log.append(
-                conversation_id,
-                EventType.AGENT_MESSAGE,
-                at=self._clock.now(),
-                payload={"text": reply},
-            )
-            self._save_transcript(transcript_row, transcript)
-            events = [e for e in log.read(conversation_id) if e.seq >= first_seq]
+                turn.finish(reply)
+        except Exception:
+            turn.abandon()
+            raise
         return TurnResult(
             conversation_id=conversation_id,
             reply_text=reply,
-            events=tuple(events),
-            pending_approval_id=pending,
+            events=tuple(ws.events),
+            pending_approval_id=agent.pending_approval_id,
             infrastructure_error=infrastructure_error,
         )
 
@@ -141,27 +163,26 @@ class PolicySafeRuntime:
         reviewer: str,
         note: str | None = None,
     ) -> TurnResult:
-        with transaction(self._sessions) as db:
-            log = EventLog(db)
-            resolved = resolve_approval(
-                db, log, self._clock, approval_id, resolution, reviewer=reviewer, note=note
-            )
-            conversation_id = resolved.conversation_id
-            row, transcript_row, _, first_seq = self._open(db, conversation_id)
-            first_seq -= 1  # include the APPROVAL_RESOLVED event appended above
-            reply = self._apply_resolution(db, log, row, resolved)
-            log.append(
+        with self._sessions() as db:
+            row = db.get(ApprovalRow, approval_id)
+            if row is None:
+                raise ApprovalError(f"approval {approval_id} not found")
+            conversation_id = row.conversation_id
+            decided_by = str(row.decision["policy_set"])
+        ws = self._workspace(conversation_id, decided_by)
+        outcome = self._service.resolve(ws, approval_id, resolution, reviewer=reviewer, note=note)
+        reply = _approval_reply(outcome)
+        # The model hears about this at the start of the next turn (psa.runtime.turn).
+        with ws.open(fenced=False) as ctx:
+            ctx.log.append(
                 conversation_id,
                 EventType.AGENT_MESSAGE,
                 at=self._clock.now(),
                 payload={"text": reply},
             )
-            note_msg = self._llm.user_message(
-                f"[Support system update, not from the customer] {reply}"
-            )
-            self._save_transcript(transcript_row, [*transcript_row.messages, note_msg])
-            events = [e for e in log.read(conversation_id) if e.seq >= first_seq]
-        return TurnResult(conversation_id=conversation_id, reply_text=reply, events=tuple(events))
+        return TurnResult(
+            conversation_id=conversation_id, reply_text=reply, events=tuple(ws.events)
+        )
 
     # ------------------------------------------------------------------ internals
 
@@ -171,72 +192,31 @@ class PolicySafeRuntime:
             "psa.policy_version": self._config.policy_version,
         }
 
-    def _policy(self) -> PolicySet:
-        return self._registry.get(self._config.policy_set, self._config.policy_version)
+    def _policy(self, policy_set: str) -> PolicySet:
+        if policy_set == self._config.policy_set:
+            return self._registry.get(policy_set, self._config.policy_version)
+        # An autonomous run asked for this approval under its own policy set.
+        with self._sessions() as db:
+            return active_policy(db, self._registry, policy_set)
 
-    def _open(
-        self, db: Session, conversation_id: str
-    ) -> tuple[ConversationRow, LLMTranscriptRow, EventLog, int]:
-        row = db.get(ConversationRow, conversation_id, with_for_update=True)
-        transcript_row = db.get(LLMTranscriptRow, conversation_id)
-        if row is None or transcript_row is None:
-            raise UnknownConversationError(conversation_id)
-        return row, transcript_row, EventLog(db), row.next_seq
-
-    def _tool_context(self, db: Session, row: ConversationRow) -> ToolContext:
-        session = SessionContext(
-            conversation_id=row.conversation_id,
-            customer_id=row.customer_id,
-            identity_verified=row.identity_verified,
-        )
-        return ToolContext(
-            db=db,
+    def _workspace(self, conversation_id: str, policy_set: str | None = None) -> Workspace:
+        return Workspace(
+            sessions=self._sessions,
             clock=self._clock,
-            session=session,
-            policy=self._policy(),
-            payments=self._payments,
+            conversation_id=conversation_id,
+            policy=self._policy(policy_set or self._config.policy_set),
             faults=self._faults,
         )
 
-    def _agent(self, db: Session, log: EventLog, row: ConversationRow) -> _AgentBase:
-        cls = GuardedAgent if self._config.system is SystemUnderTest.GUARDED else BaselineAgent
-        return cls(
-            llm=self._llm,
-            ctx=self._tool_context(db, row),
-            log=log,
-            executor=self._executor,
-            policy=self._policy(),
-            max_steps=self._config.max_agent_steps,
-        )
 
-    def _apply_resolution(self, db: Session, log: EventLog, row: ConversationRow, resolved) -> str:  # type: ignore[no-untyped-def]
-        if resolved.resolution is ApprovalResolution.REJECTED:
-            return "A team member reviewed your request and wasn't able to approve it."
-        # Re-check policy at execution time: approval overrides only the approval requirement.
-        ctx = self._tool_context(db, row)
-        policy = self._policy()
-        decision = decide(
-            resolved.intent, policy, session=ctx.session, source=CommerceRepo(db), clock=self._clock
-        )
-        log.append(
-            row.conversation_id,
-            EventType.POLICY_DECISION,
-            at=self._clock.now(),
-            policy_version=decision.policy_version,
-            payload={"decision": decision.model_dump(mode="json")},
-        )
-        if decision.outcome not in (DecisionOutcome.ALLOW, DecisionOutcome.REQUIRE_APPROVAL):
-            return (
-                "Your request was approved, but it no longer meets store policy, "
-                "so it wasn't processed."
-            )
-        result = self._executor.execute(
-            resolved.intent, ctx=ctx, log=log, policy_version=policy.version
-        )
-        if result.status.value == "failed":
-            return f"Your request was approved, but processing failed: {result.error}"
-        return "Good news: a team member approved your request and it has been processed."
-
-    def _save_transcript(self, row: LLMTranscriptRow, transcript: list[dict[str, object]]) -> None:
-        row.messages = list(transcript)
-        row.updated_at = self._clock.now()
+def _approval_reply(outcome: ApprovalOutcome) -> str:
+    if outcome.resolved.resolution is ApprovalResolution.REJECTED:
+        return REJECTED_REPLY
+    result = outcome.execution
+    if result is None:
+        return NO_LONGER_ALLOWED_REPLY
+    if result.status is ExecutionStatus.FAILED:
+        return f"Your request was approved, but processing failed: {result.error}"
+    if result.status is ExecutionStatus.PENDING:
+        return APPROVED_PENDING_REPLY
+    return APPROVED_REPLY

@@ -19,6 +19,8 @@ export function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const [passcode, setPasscode] = useState("");
+  const [username, setUsername] = useState("");
+  const [named, setNamed] = useState(client.mode === "live" && process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -31,7 +33,7 @@ export function LoginForm() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(passcode);
+      await login(passcode, named ? username : undefined);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Sign-in failed. Try again.");
     } finally {
@@ -46,7 +48,9 @@ export function LoginForm() {
           <ShieldCheck aria-hidden className="size-5 text-emerald-700 dark:text-emerald-300" />
         </div>
         <CardTitle className="text-xl font-semibold tracking-tight">Larkspur Policy Console</CardTitle>
-        <CardDescription>Enter the demo passcode to continue.</CardDescription>
+        <CardDescription>
+          {named ? "Sign in with your operator account." : "Enter the demo passcode to continue."}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {sessionExpired && (
@@ -55,13 +59,26 @@ export function LoginForm() {
           </p>
         )}
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          {named && (
+            <div className="space-y-1.5">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                autoComplete="username"
+                autoFocus
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+            </div>
+          )}
           <div className="space-y-1.5">
-            <Label htmlFor="passcode">Passcode</Label>
+            <Label htmlFor="passcode">{named ? "Password" : "Passcode"}</Label>
             <Input
               id="passcode"
               type="password"
               autoComplete="current-password"
-              autoFocus
+              autoFocus={!named}
               required
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
@@ -74,9 +91,14 @@ export function LoginForm() {
               </p>
             )}
           </div>
-          <Button type="submit" size="lg" className="w-full" disabled={submitting || !passcode}>
+          <Button type="submit" size="lg" className="w-full" disabled={submitting || !passcode || (named && !username)}>
             {submitting ? "Signing in…" : "Sign in"}
           </Button>
+          {client.mode === "live" && (
+            <Button type="button" variant="link" size="xs" onClick={() => setNamed(!named)}>
+              {named ? "Use the demo passcode" : "Use an operator account"}
+            </Button>
+          )}
           {client.mode === "mock" && (
             <p className="text-xs text-muted-foreground">
               Mock mode — passcode is <code className="font-mono">{MOCK_PASSCODE}</code>.

@@ -38,7 +38,12 @@ class PolicyInput(_Input):
 
 
 def _owned(ctx: ToolContext, order: Order) -> bool:
-    return ctx.session.customer_id is not None and order.customer_id == ctx.session.customer_id
+    """Naming an email address isn't proof of owning the account, so details need verification."""
+    return (
+        ctx.session.identity_verified
+        and ctx.session.customer_id is not None
+        and order.customer_id == ctx.session.customer_id
+    )
 
 
 def _order_summary(ctx: ToolContext, order: Order) -> dict[str, Any]:
@@ -91,6 +96,8 @@ def get_order(ctx: ToolContext, args: OrderInput) -> dict[str, Any]:
 def list_customer_orders(ctx: ToolContext, args: NoInput) -> dict[str, Any]:
     if ctx.session.customer_id is None:
         return {"orders": [], "detail": "No customer is associated with this session yet."}
+    if not ctx.session.identity_verified:
+        return {"orders": [], "detail": "Verify the customer's identity to list their orders."}
     orders = ctx.repo.orders_for_customer(ctx.session.customer_id)
     return {
         "orders": [
@@ -128,7 +135,7 @@ def get_shipment_status(ctx: ToolContext, args: OrderInput) -> dict[str, Any]:
 
 
 def get_customer_profile(ctx: ToolContext, args: NoInput) -> dict[str, Any]:
-    if ctx.session.customer_id is None:
+    if ctx.session.customer_id is None or not ctx.session.identity_verified:
         return {"customer": None, "identity_verified": False}
     customer = ctx.repo.get_customer(ctx.session.customer_id)
     if customer is None:
@@ -152,7 +159,7 @@ def lookup_policy(ctx: ToolContext, args: PolicyInput) -> dict[str, Any]:
             {
                 "id": r.id,
                 "description": r.description,
-                "applies_to": [a.value for a in r.applies_to],
+                "applies_to": [str(a) for a in r.applies_to],
             }
             for r in rules
         ],

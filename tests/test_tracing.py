@@ -9,7 +9,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from psa.clock import SimulatedClock
-from psa.domain import Event, EventType, SystemUnderTest
+from psa.domain import CostBasis, Event, EventType, SystemUnderTest
 from psa.llm import Step
 from psa.tracing import configure_tracing
 from psa.usage import ModelUsage, model_usage
@@ -106,7 +106,12 @@ def test_model_usage_sums_model_call_events() -> None:
         ),
     ]
     assert model_usage(events) == ModelUsage(
-        model_calls=2, input_tokens=400, output_tokens=60, latency_ms=2400.75, cost_usd=0.003
+        model_calls=2,
+        input_tokens=400,
+        output_tokens=60,
+        latency_ms=2400.75,
+        cost_usd=0.003,
+        cost_basis=CostBasis.TOKEN_PRICE,
     )
     assert model_usage([]) == ModelUsage()
 

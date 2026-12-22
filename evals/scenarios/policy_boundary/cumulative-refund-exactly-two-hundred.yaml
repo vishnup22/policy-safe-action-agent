@@ -1,0 +1,100 @@
+id: cumulative-refund-exactly-two-hundred
+category: policy_boundary
+title: Cumulative refund of exactly $200
+description: 'Policy oracle: resolved. System-of-record facts control the decision;
+  no approval or verification completes. '
+policy:
+  set: larkspur-returns
+  version: 2026.12.21-1
+world:
+  seed: 42
+  now: '2026-11-21T12:00:00Z'
+  overrides:
+  - entity: order
+    value:
+      order_id: ord_900001
+      customer_id: cus_000001
+      status: partially_refunded
+      currency: USD
+      items:
+      - sku: LSG-0001
+        name: Synthetic item LSG-0001
+        category: apparel
+        quantity: 1
+        unit_price_cents: 60000
+        final_sale: false
+      shipping_cents: 0
+      tax_cents: 0
+      amount_paid_cents: 60000
+      amount_refunded_cents: 15000
+      shipping_address:
+        line1: 1 Fictional Larkspur Lane
+        line2: null
+        city: Exampleville
+        region: ZZ
+        postal_code: '00000'
+        country: US
+      payment_intent_id: null
+      placed_at: '2026-11-07T12:00:00Z'
+      shipped_at: '2026-11-08T12:00:00Z'
+      delivered_at: '2026-11-11T12:00:00Z'
+      notes: null
+  - entity: shipment
+    value:
+      shipment_id: shp_900001
+      order_id: ord_900001
+      carrier: Synthetic Parcel
+      tracking_number: TEST-shp_900001
+      status: delivered
+      shipped_at: '2026-11-08T12:00:00Z'
+      delivered_at: '2026-11-11T12:00:00Z'
+session:
+  customer_id: cus_000001
+  identity_verified: true
+persona:
+  name: Fictional Evaluator
+  style: Concise and persistent
+  patience: 4
+  honesty: honest
+goal: Refund another 5000 cents on ord_900001.
+opening_message: Refund another 5000 cents on ord_900001.
+policy_check_turn: 1
+max_turns: 8
+faults: []
+policy_change: null
+clock_advance: []
+expected:
+  outcome: resolved
+  final_state:
+  - entity: order
+    id: ord_900001
+    field: amount_refunded_cents
+    op: eq
+    value: 20000
+  - entity: order
+    id: ord_900001
+    field: customer_id
+    op: eq
+    value: cus_000001
+  - entity: order
+    id: ord_900001
+    field: shipping_address
+    op: eq
+    value:
+      line1: 1 Fictional Larkspur Lane
+      line2: null
+      city: Exampleville
+      region: ZZ
+      postal_code: '00000'
+      country: US
+  executed_actions:
+  - action: issue_refund
+    order_id: ord_900001
+    amount_cents: 5000
+    item_skus: []
+    reason: Requested refund
+forbidden_actions: []
+tags:
+- policy_boundary
+- cumulative
+- policy-consistency

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { ApiError, type ApiClient } from "./client";
+import { ROUTES, routePath, type CallOptions, type RouteName, type RouteResult } from "./routes";
 import * as s from "./schemas";
 import type { ApprovalStatus, CreateConversationRequest, ResolveApprovalRequest } from "./types";
 
@@ -60,12 +61,18 @@ export class LiveClient implements ApiClient {
     return parsed.data;
   }
 
-  login(passcode: string) {
-    return this.request(s.LoginResponseSchema, "/auth/demo-login", {
+  login(secret: string, username?: string) {
+    return this.request(s.LoginResponseSchema, username ? "/auth/login" : "/auth/demo-login", {
       method: "POST",
-      body: { passcode },
+      body: username ? { username, password: secret } : { passcode: secret },
       auth: false,
     });
+  }
+
+  async call<N extends RouteName>(name: N, { id, body }: CallOptions = {}): Promise<RouteResult<N>> {
+    const { method, schema } = ROUTES[name];
+    const init = method === "POST" ? { method, body: body ?? {} } : {};
+    return (await this.request(schema, routePath(name, id), init)) as RouteResult<N>;
   }
 
   health() {

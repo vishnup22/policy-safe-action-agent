@@ -106,7 +106,10 @@ function EventDetail({
         <p className="rounded-2xl border border-glass-edge bg-glass-inset px-3.5 py-2.5 text-sm">{event.payload.text}</p>
       )}
 
-      {event.type === "action_proposed" && (
+      {event.type === "action_proposed" && !event.payload.intent && (
+        <p className="text-sm text-muted-foreground">These details were erased for privacy.</p>
+      )}
+      {event.type === "action_proposed" && event.payload.intent && (
         <div className="space-y-2 text-sm">
           <p className="font-medium">
             {ACTION_LABELS[event.payload.intent.args.action]}{" "}

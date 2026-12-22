@@ -83,7 +83,11 @@ function UsagePanel({ conversations }: { conversations: ConversationSummary[] })
     { label: "Model calls", value: usage.model_calls.toLocaleString("en-US") },
     { label: "Avg model latency", value: formatSeconds(perCall), hint: "per call" },
     { label: "Tokens", value: (usage.input_tokens + usage.output_tokens).toLocaleString("en-US"), hint: `${usage.input_tokens.toLocaleString("en-US")} in` },
-    { label: "Model cost", value: formatUsd(usage.cost_usd), hint: `${formatUsd(usage.cost_usd / conversations.length)} per conversation` },
+    { label: "Model cost", value: formatUsd(usage.cost_usd), hint:
+        usage.cost_usd === null
+          ? "no price or GPU calibration configured"
+          : `${formatUsd(usage.cost_usd / Math.max(conversations.length, 1))} per conversation (${usage.cost_basis.replace("_", " ")})`,
+    },
   ];
   return (
     <GlassPanel as="section" aria-label="Model usage" className="mb-4 grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">

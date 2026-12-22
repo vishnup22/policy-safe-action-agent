@@ -64,7 +64,7 @@ describe("seed conversations", () => {
     const [d] = decisions(events);
     expect(d.outcome).toBe("REQUIRE_APPROVAL");
     const proposed = events.find((e) => e.type === "action_proposed");
-    expect(proposed?.type === "action_proposed" && proposed.payload.intent.args).toMatchObject({ amount_cents: 34000 });
+    expect(proposed?.type === "action_proposed" && proposed.payload.intent?.args).toMatchObject({ amount_cents: 34000 });
     const approval = seed.approvals.find((a) => a.conversation_id === conversation_id);
     expect(approval?.status).toBe("pending");
     expect(events.some((e) => e.type === "action_executed")).toBe(false);

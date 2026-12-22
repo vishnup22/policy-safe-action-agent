@@ -23,6 +23,7 @@ def test_mcp_server_exposes_only_guarded_tools(pg_engine: Engine) -> None:
     tools = asyncio.run(server.list_tools())
     names = {t.name for t in tools}
     assert names == {
+        "verify_identity",
         "get_order",
         "list_customer_orders",
         "get_shipment_status",

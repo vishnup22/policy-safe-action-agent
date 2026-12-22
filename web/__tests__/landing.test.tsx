@@ -41,6 +41,7 @@ function liveClientWith(report: EvalRunReport | null, fail = false): ApiClient {
               finished_at: report.finished_at,
               git_sha: report.git_sha,
               policy_version: report.policy_version,
+              agent_model: report.agent_model,
               headline: { baseline: report.systems[1], guarded: report.systems[0] },
             },
           ],

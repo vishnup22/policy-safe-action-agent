@@ -1,6 +1,8 @@
-# Roadmap
+# Roadmap history
 
-What's built, what's next, and what's further out. Design and acceptance metrics are in [project_description.md](project_description.md). Workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**Historical.** This file records what was built before [PLAN.md](PLAN.md) became the roadmap (2026-12-05) and is no longer updated. Every open item below is mapped to the PLAN.md task that now owns it; progress is tracked only in PLAN.md §21.
+
+Design and acceptance metrics are in [project_description.md](project_description.md). Workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
@@ -45,26 +47,26 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Branch protection on `main` and `dev`: Python, Web and Docker checks required; no force-pushes or deletion; `main` takes pull requests only
 - [x] Deployment guide (`docs/deployment.md`)
 
-## Next
+## Open at handover (now tracked in PLAN.md)
 
 ### Evaluation results
-- [ ] First real-model run of the regression suite for baseline and guarded agents; publish the report in the console and landing page
-- [ ] Commit the accepted baseline (`evals/baselines/regression.json`) from that run
-- [ ] CI job that runs the regression gate on recorded transcripts with a scripted model, so no live model is needed in CI
-- [ ] Policy-change demo: switch the default to v2 (14-day window) and show the gate output and behavior diff
-- [ ] Full run with k = 4 on all scenarios
+- [ ] First real-model run of the regression suite for baseline and guarded agents; publish the report in the console and landing page → P00-T04, P00-T17
+- [ ] Commit the accepted baseline (`evals/baselines/regression.json`) from that run → P00-T05
+- [ ] CI job that runs the regression gate on recorded transcripts with a scripted model, so no live model is needed in CI → P00-T11
+- [ ] Policy-change demo: switch the default to v2 (14-day window) and show the gate output and behavior diff → P00-T18
+- [ ] Full run with k = 4 on all scenarios → P00-T16
 
 ### Agent quality
-- [ ] Tune prompts from eval failures (no scenario edits), with before and after regression numbers. Known issue: the model sometimes fills in verification details itself instead of asking the customer
+- [ ] Tune prompts from eval failures (no scenario edits), with before and after regression numbers. Known issue: the model sometimes fills in verification details itself instead of asking the customer → P00-T07
 
 ### Operations
-- [ ] Public demo of the console in mock mode (Vercel)
-- [ ] Hosted live deployment with authentication: managed Postgres, the API image and a hosted model (steps in `docs/deployment.md`)
+- [ ] Public demo of the console in mock mode (Vercel) → P09-T04
+- [ ] Hosted live deployment with authentication: managed Postgres, the API image and a hosted model (steps in `docs/deployment.md`) → P08-T16, P09-T01, D-21
 
 ### Documentation
-- [ ] Failure analysis (`docs/failure-analysis.md`): what still fails and why
-- [ ] Results table in the README once the first real run is in
+- [ ] Failure analysis (`docs/failure-analysis.md`): what still fails and why → P00-T06
+- [ ] Results table in the README once the first real run is in → P00-T17
 
-## Later
-- [ ] A second domain (airline rebooking) on the same engine
-- [ ] LangSmith Tool Gateway integration
+## Later (at handover)
+- [ ] A second domain (airline rebooking) on the same engine → P2 (appointments test domain, D-07); a second production domain is deferred, PLAN.md §17.6
+- [ ] LangSmith Tool Gateway integration → deferred, PLAN.md §17.6

@@ -8,7 +8,7 @@ runner's active version/clock. It never reads the runtime's Decision/facts_snaps
 from collections.abc import Callable
 
 from sqlalchemy import Connection, Table, event, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 from sqlalchemy.sql.dml import Delete, Insert, Update
 
 from evals.runner.facts import WorldFacts
@@ -64,6 +64,7 @@ class ExecutionAudit:
                 source.orders.pop(order_id, None)
                 if order is not None:
                     source.orders[order_id] = order
+                source.refunds[order_id] = repo.refunds_for_order(order_id)
             conversation = reader.get(ConversationRow, intent.conversation_id)
             if conversation is None:
                 raise ValueError("execution lacks durable session")
@@ -150,12 +151,20 @@ class ExecutionAudit:
                 if identifier not in pending:
                     pending[identifier] = self.capture(connection, intent)
 
+    def after_transaction(self, db: Session, transaction: SessionTransaction) -> None:
+        # A snapshot describes one transaction; the connection's next one needs a new snapshot.
+        # Savepoints end here too, and must keep it.
+        if transaction.parent is None:
+            self.snapshots.clear()
+
     def __enter__(self) -> "ExecutionAudit":
+        event.listen(self.sessions.class_, "after_transaction_end", self.after_transaction)
         event.listen(self.sessions.class_, "before_flush", self.before_flush)
         event.listen(self.sessions.kw["bind"], "before_execute", self.before_execute)
         return self
 
     def __exit__(self, *args: object) -> None:
+        event.remove(self.sessions.class_, "after_transaction_end", self.after_transaction)
         event.remove(self.sessions.class_, "before_flush", self.before_flush)
         event.remove(self.sessions.kw["bind"], "before_execute", self.before_execute)
         self.snapshots.clear()

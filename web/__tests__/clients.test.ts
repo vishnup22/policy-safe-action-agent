@@ -90,7 +90,7 @@ describe("MockClient", () => {
       expect(c.usage.model_calls).toBe(calls.length);
       expect(c.usage.input_tokens).toBe(calls.reduce((n, e) => n + (e.type === "model_call" ? e.payload.input_tokens : 0), 0));
     }
-    expect(items.some((c) => c.usage.model_calls > 0 && c.usage.cost_usd > 0)).toBe(true);
+    expect(items.some((c) => c.usage.model_calls > 0 && (c.usage.cost_usd ?? 0) > 0)).toBe(true);
   });
 
   it("404s on unknown resources", async () => {

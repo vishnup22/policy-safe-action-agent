@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from psa.seed import generate_world
+from psa.seed.business import load_business_data
 from psa.seed.loader import load_world, load_world_if_empty
 from psa.store import make_engine, make_session_factory
 
@@ -39,6 +40,7 @@ def main() -> None:
                     return
                 if not args.if_empty:
                     load_world(world, session)
+                load_business_data(world, session, seed=args.seed, now=args.now)
             print(f"Loaded {len(world.customers)} customers and {len(world.orders)} orders")
         finally:
             engine.dispose()

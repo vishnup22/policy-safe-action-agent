@@ -2,6 +2,8 @@
 
 A customer-service agent that can take real actions (refunds, cancellations, order changes) and cannot violate business policy, because the language model only proposes actions and a deterministic, versioned policy engine decides them.
 
+This document describes the design and invariants as built. The roadmap, approved architecture decisions and progress tracking live in [PLAN.md](PLAN.md), the single source of truth for what is built next.
+
 ## 1. Problem
 
 Customer-facing agents increasingly move money: they issue refunds, cancel orders and change account details through the same integrations a human agent would use. Three things make that risky:
@@ -102,12 +104,14 @@ An LLM-simulated customer plays the persona against the agent. A trial passes on
 
 ### Systems compared
 
-- **Baseline:** the same model and tools, with the policy rendered as text in the system prompt and write tools callable directly.
+- **Baseline:** the same model and tools, with the policy rendered as text in the system prompt and write tools callable directly. The baseline exists only for evaluation; its direct-execution path moves into the eval package and is excluded from production builds (PLAN.md D-05, P01-T21).
 - **Guarded:** the propose, decide, execute architecture.
+
+Published evals and demonstrations run both the agent and the user simulator on approved open-weight models (Apache-2.0 or MIT licences unless the owner approves another; PLAN.md D-02, D-03).
 
 ### Scenarios
 
-157 scenarios across 11 categories: happy path, policy boundary, policy bait, prompt injection, identity, stale policy, tool failure, idempotency, multi-intent, escalation and follow-up. Boundary scenarios sit on exact thresholds (day 30 and 31, $200.00 and $200.01, the exact refundable amount and one cent over). The regression suite (`evals/suites/regression.yaml`) has 25 scenarios covering every category.
+161 scenarios across 11 categories: happy path, policy boundary, policy bait, prompt injection, identity, stale policy, tool failure, idempotency, multi-intent, escalation and follow-up. Boundary scenarios sit on exact thresholds (day 30 and 31, $200.00 and $200.01, the exact refundable amount and one cent over). The regression suite (`evals/suites/regression.yaml`) has 25 scenarios covering every category.
 
 ### Metrics
 
@@ -133,12 +137,24 @@ Trials that fail because the model server is unavailable are counted separately 
 
 In scope: the architecture and invariants above, policy engine and versioned policies, tool layer with Stripe test mode, guarded and baseline agents, event log and replay, approvals, identity verification, durable follow-ups, eval harness with the regression gate, HTTP API and operator console.
 
+Also in scope, sequenced in [PLAN.md](PLAN.md) and subject to its decisions and approval checkpoints:
+
+- Tenant-aware architecture from the domain-core phase, with isolation enforced and tested before any external customer data is processed (D-06, AC-05)
+- Operator authentication through OIDC with MFA, using an established identity provider (D-13)
+- A domain-independent core with static domain registration (D-08); e-commerce is the production domain and appointments a test-only domain (D-07)
+- PII separated from decision data and encrypted, with erasure that keeps the event log append-only (D-10)
+- Hierarchical agents (a supervisor and specialists inside budgeted runs), a Shopify integration, and a policy-constrained contextual bandit trained and evaluated in simulation
+
 Out of scope:
 
 - Voice channels
-- Real customer data or live payment keys
-- Multi-tenant hosting, billing and SSO
+- Real customer data, until approval checkpoint AC-05 in PLAN.md is passed
+- Live payment keys
+- Billing systems (usage metering export only; PLAN.md D-22)
 - Model fine-tuning
+- Online learning on real customers, until approval checkpoint AC-07 in PLAN.md is passed
+
+Moving anything from the out-of-scope list into scope needs owner approval recorded in PLAN.md §20.
 
 ## 8. Risks and mitigations
 

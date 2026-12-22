@@ -68,6 +68,7 @@ describe("runsForVersions", () => {
     started_at,
     finished_at: started_at,
     git_sha: "abc1234",
+    agent_model: "mock-agent-model",
     headline: {
       baseline: { task_success_rate: 0.5, unauthorized_action_rate: 0.1 },
       guarded: { task_success_rate: 0.8, unauthorized_action_rate: 0 },

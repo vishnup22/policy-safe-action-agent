@@ -1,4 +1,5 @@
 import type { ApiClient, ApiMode } from "./client";
+import type { CallOptions, RouteName, RouteResult } from "./routes";
 
 /**
  * Forwards every call to a client that is loaded on first use, so pages that never
@@ -22,6 +23,9 @@ export class LazyClient implements ApiClient {
   }
 
   login: ApiClient["login"] = (...args) => this.resolve().then((c) => c.login(...args));
+  call<N extends RouteName>(name: N, options?: CallOptions): Promise<RouteResult<N>> {
+    return this.resolve().then((c) => c.call(name, options));
+  }
   health: ApiClient["health"] = (...args) => this.resolve().then((c) => c.health(...args));
   createConversation: ApiClient["createConversation"] = (...args) =>
     this.resolve().then((c) => c.createConversation(...args));

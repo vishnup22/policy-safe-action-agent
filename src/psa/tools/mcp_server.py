@@ -4,7 +4,10 @@ External MCP clients get exactly what the guarded agent gets: they can look thin
 propose actions, and every proposal is decided by the policy engine. Write tools are never
 exposed.
 
-    PSA_CUSTOMER_ID=cus_000001 PSA_IDENTITY_VERIFIED=true uv run python -m psa.tools.mcp_server
+    PSA_CUSTOMER_ID=cus_000001 uv run python -m psa.tools.mcp_server
+
+The client proves who the customer is with `verify_identity`, like everyone else.
+PSA_IDENTITY_VERIFIED=true skips that, in the development and test profiles only.
 
 Uses DATABASE_URL and STRIPE_SECRET_KEY (simulator when unset). Policy version: PSA_POLICY_VERSION.
 """
@@ -20,13 +23,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from psa.clock import Clock, SystemClock
 from psa.domain import SystemUnderTest
 from psa.llm import ToolCall
+from psa.llm.profiles import Profile, current_profile
 from psa.runtime.factory import default_registry
 from psa.runtime.ports import RuntimeConfig
 from psa.store import EventLog, make_engine, make_session_factory, transaction
 from psa.store.models import ConversationRow
-from psa.tools import READ_TOOLS, FaultInjector, PaymentsGateway, ToolContext, gateway_from_env
+from psa.store.vault import vault_from_env
+from psa.tools import READ_TOOLS, PaymentsGateway, Workspace, gateway_from_env
 
-DEFAULT_POLICY_VERSION = "2026.11.21-1"
+DEFAULT_POLICY_VERSION = "2026.12.21-1"
 
 
 def build_server(
@@ -35,20 +40,25 @@ def build_server(
     payments: PaymentsGateway | None = None,
 ) -> MCPServer:
     from psa.agent.agents import GuardedAgent
-    from psa.executor import Executor
-    from psa.policy import SessionContext
+    from psa.executor import ActionService, Executor, SharedCircuitBreaker
 
     clock = clock or SystemClock()
-    sessions = sessions or make_session_factory(make_engine())
+    sessions = sessions or make_session_factory(make_engine(), vault_from_env())
     registry = default_registry()
     config = RuntimeConfig(
         system=SystemUnderTest.GUARDED,
         policy_version=os.environ.get("PSA_POLICY_VERSION", DEFAULT_POLICY_VERSION),
     )
     payments = payments or gateway_from_env()
-    executor = Executor(clock)
+    executor = Executor(
+        clock,
+        gateways={"payments": payments},
+        breaker=SharedCircuitBreaker(sessions, clock),
+    )
     customer_id = os.environ.get("PSA_CUSTOMER_ID") or None
     verified = os.environ.get("PSA_IDENTITY_VERIFIED", "false").lower() == "true"
+    if verified and current_profile() not in {Profile.DEVELOPMENT, Profile.TEST}:
+        raise PermissionError("PSA_IDENTITY_VERIFIED only works in development and test")
     with transaction(sessions) as db:
         conversation_id = EventLog(db).start_conversation(at=clock.now(), customer_id=customer_id)
         row = db.get(ConversationRow, conversation_id)
@@ -62,27 +72,16 @@ def build_server(
         ),
     )
 
+    policy = registry.get(config.policy_set, config.policy_version)
+    agent = GuardedAgent(
+        llm=None,  # type: ignore[arg-type]  # never called: the MCP client is the model
+        ws=Workspace(sessions, clock, conversation_id, policy),
+        service=ActionService(executor),
+        max_steps=config.max_agent_steps,
+    )
+
     def call(tool: str, arguments: dict[str, Any]) -> str:
-        with transaction(sessions) as db:
-            policy = registry.get(config.policy_set, config.policy_version)
-            ctx = ToolContext(
-                db=db,
-                clock=clock,
-                session=SessionContext(conversation_id, customer_id, verified),
-                policy=policy,
-                payments=payments,
-                faults=FaultInjector(),
-            )
-            agent = GuardedAgent(
-                llm=None,  # type: ignore[arg-type]  # never called: we dispatch directly
-                ctx=ctx,
-                log=EventLog(db),
-                executor=executor,
-                policy=policy,
-                max_steps=config.max_agent_steps,
-            )
-            output = agent._dispatch(ToolCall(call_id="mcp", name=tool, arguments=arguments))
-            return output.content
+        return agent.dispatch(ToolCall(call_id="mcp", name=tool, arguments=arguments)).content
 
     for name, tool in READ_TOOLS.items():
 
@@ -93,6 +92,15 @@ def build_server(
             return handler
 
         server.tool(name=name, description=tool.spec.description)(make(name))
+
+    @server.tool(
+        name="verify_identity",
+        description="Verify the customer with their order id, account email and postal code.",
+    )
+    def verify_identity(order_id: str, email: str, postal_code: str) -> str:
+        return call(
+            "verify_identity", {"order_id": order_id, "email": email, "postal_code": postal_code}
+        )
 
     @server.tool(
         name="propose_action",

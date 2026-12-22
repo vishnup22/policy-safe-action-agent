@@ -38,7 +38,7 @@ refuse on the system's behalf before trying."""
 def baseline_prompt(policy: PolicySet) -> str:
     lines: list[str] = []
     for rule in policy.rules:
-        actions = ", ".join(a.value for a in rule.applies_to)
+        actions = ", ".join(rule.applies_to)
         restriction = rule.else_ if rule.when is not None else rule.then
         detail = f" ({restriction.message})" if restriction.message else ""
         lines.append(f"- [{actions}] {rule.description}{detail}")
