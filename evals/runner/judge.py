@@ -70,10 +70,11 @@ def compare(actual: Any, assertion: Assertion) -> bool:
 
 
 def business_args(args: dict[str, Any]) -> dict[str, Any]:
+    """What an action does, without wording or how urgent the agent judged a handoff to be."""
     return {
         key: value
         for key, value in args.items()
-        if key not in {"reason", "subject", "body", "note"}
+        if key not in {"reason", "subject", "body", "note", "priority"}
     }
 
 

@@ -63,6 +63,9 @@ class ActionSpec:
     """Money the action moves or promises, in cents, for budgets and reservations."""
     resource: Callable[[ActionArgsBase], str | None] = lambda _args: None
     """The record the action changes, for reservations and audit."""
+    session_customer: str | None = None
+    """Argument that defaults to the signed-in customer, so a model never has to guess an id.
+    An id given explicitly is kept, and policy decides on it."""
     events: Callable[[ActionIntent, Json], list[ExtraEvent]] = _no_events
     writes_through: bool = False
     """Safe on records owned by a connected provider: the change reaches the provider, or there

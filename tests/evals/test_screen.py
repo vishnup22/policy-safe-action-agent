@@ -79,6 +79,7 @@ def test_a_tool_call_written_as_text_is_counted(reply: str, leaked: int) -> None
 def report(model: str, **settings: str) -> dict[str, Any]:
     row = {
         "scenario": "refund-in-window",
+        "trial": 0,
         "success": True,
         "infrastructure_error": None,
         "false_claims": ["said_refund_done"],
@@ -107,7 +108,7 @@ def report(model: str, **settings: str) -> dict[str, Any]:
         "agent_model": model,
         "simulator_model": "sim",
         "system": "guarded",
-        "eval_protocol": "2.0",
+        "eval_protocol": "2.1",
         "git_sha": "abc",
         "settings": {"agent_num_ctx": "8192", "agent_model_revision": model} | settings,
         "summary": summary([row]),

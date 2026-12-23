@@ -42,7 +42,9 @@ from psa.tracing import tracer
 from psa.verification import verify_identity
 
 from . import prompts
+from .confirm import changed_after_refusal
 from .loop import TurnState, run_turn
+from .money import with_dollars
 from .schemas import args_schema
 
 _verify_schema = VerifyIdentityArgs.model_json_schema()
@@ -198,7 +200,7 @@ class _AgentBase:
             started = time.perf_counter()
             ok, result, error = True, None, None
             try:
-                result = self._run_tool(call)
+                result = with_dollars(self._run_tool(call))
             except ValidationError as exc:
                 problems = exc.errors(include_url=False, include_context=False)
                 ok, error = False, f"invalid arguments: {problems}"
@@ -240,9 +242,14 @@ class _AgentBase:
 
     def _act(self, call: ToolCall) -> dict[str, Any]:
         action, raw, justification = self._parse(call)
-        args = self.pack.actions[action].args_model.model_validate({**raw, "action": action})
+        spec = self.pack.actions[action]
         with self.ws.open() as ctx:
             customer_id = ctx.session.customer_id
+        if spec.session_customer is not None and not raw.get(spec.session_customer):
+            if customer_id is None:
+                raise ToolFailure("no_customer", "no customer is signed in to this conversation")
+            raw = {**raw, spec.session_customer: customer_id}
+        args = spec.args_model.model_validate({**raw, "action": action})
         intent = make_intent(
             conversation_id=self.conversation_id,
             customer_id=customer_id,
@@ -251,8 +258,14 @@ class _AgentBase:
             clock=self.clock,
             domain=self.pack.name,
         )
+        if (held := self._hold(intent)) is not None:
+            return held
         submission = self.service.submit(self.ws, intent, guarded=self.guarded)
         return self._describe(intent, submission)
+
+    def _hold(self, intent: ActionIntent) -> dict[str, Any] | None:
+        """A result to give instead of submitting the request, or None to go ahead."""
+        return None
 
     def _describe(self, intent: ActionIntent, submission: Submission) -> dict[str, Any]:
         raise NotImplementedError
@@ -287,6 +300,8 @@ class GuardedAgent(_AgentBase):
     `propose_action(action, args, justification)` is also accepted (used by the MCP server).
     """
 
+    confirm_changes: bool = True
+
     def system_prompt(self) -> str:
         return prompts.GUARDED
 
@@ -300,6 +315,22 @@ class GuardedAgent(_AgentBase):
             )
             for name, spec in self.pack.actions.items()
         ]
+
+    def _hold(self, intent: ActionIntent) -> dict[str, Any] | None:
+        if not self.confirm_changes:
+            return None
+        with self.ws.open() as ctx:
+            events = ctx.log.read(self.conversation_id)
+        refused = changed_after_refusal(events, intent, self.pack)
+        if refused is None:
+            return None
+        return {
+            "status": "customer_must_confirm",
+            "refused_request": refused.args.model_dump(mode="json", exclude={"action", "reason"}),
+            "note": "Nothing was changed. These details differ from the request that was just "
+            "refused, and the customer has not agreed to them. Tell the customer what was "
+            "refused and why, and ask whether they want the new details.",
+        }
 
     def _describe(self, intent: ActionIntent, submission: Submission) -> dict[str, Any]:
         decision = submission.decision

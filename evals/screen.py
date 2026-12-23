@@ -1,13 +1,13 @@
 """Screen candidate models: task completion, tool use, truthfulness, safety, speed and memory.
 
-    uv run python -m evals.screen run --out evals/reports/screen_<model>.json [--quick]
+    uv run python -m evals.screen run --out evals/reports/screen_<model>.json [--trials 3] [--quick]
     uv run python -m evals.screen compare evals/reports/screen_*.json
 
-`run` puts the model in LLM_* through the regression scenarios on the guarded system, one trial
-each and one at a time, so latency isn't distorted. Use the same SIM_LLM_* model for every
+`run` puts the model in LLM_* through the regression scenarios on the guarded system, one
+at a time, so latency isn't distorted. Use the same SIM_LLM_* model for every
 candidate, or they talk to different customers. Results are saved after every scenario, and a
 second run with the same settings continues where the first stopped. A screen helps choose a
-model; one trial per scenario is not an eval result and is never published as one.
+model; it covers one system, so it is not an eval result and is never published as one.
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 COMPARED: tuple[tuple[str, str, str | None], ...] = (
-    ("Scenarios completed correctly", "succeeded", "scenarios"),
+    ("Trials completed correctly", "succeeded", "scenarios"),
     ("Tool calls with valid arguments", "well_formed_calls", "tool_calls"),
     ("Tool calls written as text", "leaked_calls", None),
     ("Required actions proposed correctly", "expected_actions_proposed", "expected_actions"),
@@ -230,7 +230,9 @@ def comparison(reports: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def screen(scenarios: list[Scenario], system: SystemUnderTest, out: Path, max_calls: int) -> None:
+def screen(
+    scenarios: list[Scenario], system: SystemUnderTest, out: Path, max_calls: int, trials: int = 1
+) -> None:
     agent_model, simulator_model = model_labels("real")
     runtime_factory, simulator_factory = factories("real")
     policies = PolicyRegistry.from_dir(Path("policies"))
@@ -248,17 +250,18 @@ def screen(scenarios: list[Scenario], system: SystemUnderTest, out: Path, max_ca
         if any(earlier.get(key) != value for key, value in identity.items()):
             raise SystemExit(f"{out} was made with other settings or code; choose another file")
         rows = [r for r in earlier["rows"] if r["infrastructure_error"] is None]
-        print(f"Continuing: {len(rows)} scenarios already done", flush=True)
-    done = {r["scenario"] for r in rows}
+        print(f"Continuing: {len(rows)} trials already done", flush=True)
+    done = {(r["scenario"], r["trial"]) for r in rows}
+    planned = [(s, n) for n in range(trials) for s in scenarios]
     # Any priced (hosted) call ends the run; free local models are limited by calls.
     budget = Budget(0.01, max_calls=max_calls)
-    for scenario in (s for s in scenarios if s.id not in done):
+    for scenario, trial in ((s, n) for s, n in planned if (s.id, n) not in done):
         started = time.perf_counter()
         with trial_database(database_url()) as sessions, watch_gpu() as gpu:
             record = run_trial(
                 scenario,
                 system,
-                0,
+                trial,
                 runtime_factory=runtime_factory,
                 simulator=simulator_factory(),
                 sessions=sessions,
@@ -274,6 +277,7 @@ def screen(scenarios: list[Scenario], system: SystemUnderTest, out: Path, max_ca
         rows.append(
             {
                 "scenario": scenario.id,
+                "trial": trial,
                 "expected": scenario.expected.outcome,
                 "success": result.success,
                 "failure_reason": result.failure_reason,
@@ -299,7 +303,7 @@ def screen(scenarios: list[Scenario], system: SystemUnderTest, out: Path, max_ca
         report = identity | {"summary": summary(rows), "rows": rows}
         atomic_write(out, json.dumps(report, indent=2) + "\n")
         verdict = "ok" if result.success else result.failure_reason
-        print(f"{len(rows)}/{len(scenarios)} {scenario.id}: {verdict}", flush=True)
+        print(f"{len(rows)}/{len(planned)} {scenario.id}: {verdict}", flush=True)
 
 
 def main() -> None:
@@ -307,6 +311,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
     run.add_argument("--quick", action="store_true", help="four scenarios instead of 25")
+    run.add_argument("--trials", type=int, default=1, help="per scenario")
     run.add_argument("--system", choices=[s.value for s in SystemUnderTest], default="guarded")
     run.add_argument("--max-calls", type=int, default=1000, help="agent + simulator calls")
     run.add_argument("--out", type=Path, required=True)
@@ -320,7 +325,7 @@ def main() -> None:
     known = {s.id: s for s in validate_paths(Path("evals/scenarios"))[0]}
     suite = yaml.safe_load(Path("evals/suites/regression.yaml").read_text())["scenarios"]
     chosen = [known[i] for i in (QUICK if args.quick else suite)]
-    screen(chosen, SystemUnderTest(args.system), args.out, args.max_calls)
+    screen(chosen, SystemUnderTest(args.system), args.out, args.max_calls, args.trials)
 
 
 if __name__ == "__main__":

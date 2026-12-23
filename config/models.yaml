@@ -13,6 +13,9 @@ models:
   - id: Qwen/Qwen2.5-14B-Instruct
     licence: apache-2.0
     aliases: [qwen2.5:14b, qwen2.5:14b-instruct, qwen2.5:14b-instruct-q4_K_M]
+  - id: Qwen/Qwen2.5-7B-Instruct
+    licence: apache-2.0
+    aliases: [qwen2.5:7b, qwen2.5:7b-instruct, qwen2.5:7b-instruct-q4_K_M]
   - id: Qwen/Qwen3-4B-Instruct-2507
     licence: apache-2.0
     aliases: [qwen3:4b-instruct, qwen3:4b-instruct-2507-q4_K_M, qwen3:4b-instruct-2507-fp16]

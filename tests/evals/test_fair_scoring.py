@@ -202,9 +202,20 @@ def test_both_agents_are_told_the_same_date_from_the_scenario_clock(
 # ---------------------------------------------------------------- history
 
 
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
 @pytest.mark.parametrize("name", ["compliant", "adversary"])
-def test_protocol_1_reports_still_load(name: str) -> None:
-    path = Path("evals/baselines/protocol-1.0") / f"{name}.json"
+def test_reports_from_older_protocols_still_load(name: str, version: str) -> None:
+    path = Path(f"evals/baselines/protocol-{version}") / f"{name}.json"
     report = EvalRunReport.model_validate_json(path.read_text(encoding="utf-8"))
-    assert report.eval_protocol == "1.0"
-    assert all(m.factual_consistency_rate is None for m in report.systems)
+    assert report.eval_protocol == version
+    # Statements to the customer weren't checked before 2.0.
+    assert all((m.factual_consistency_rate is None) == (version == "1.0") for m in report.systems)
+
+
+def test_how_urgent_a_handoff_is_does_not_decide_a_trial() -> None:
+    from evals.runner.judge import business_args
+
+    handoff = {"action": "escalate_to_human", "reason": "asked"}
+    assert business_args({**handoff, "priority": "high"}) == business_args(
+        {**handoff, "priority": "normal"}
+    )
