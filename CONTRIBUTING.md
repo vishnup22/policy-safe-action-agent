@@ -1,104 +1,40 @@
 # Contributing
 
-How changes move through the repository. Coding agents should also read `AGENTS.md`.
+## Workflow
 
-## Branching model
-```
-feat/… ─┐
-fix/…  ─┼──PR (squash)──► dev ──release PR (merge commit)──► main
-eval/… ─┘
-```
-| Branch | Purpose | Who writes to it |
-|---|---|---|
-| `main` | Stable, demo-ready releases | Release PRs from `dev` only |
-| `dev` | Integration of finished features | Squash-merged feature PRs only |
-| `<prefix>/<wp-id>-<short-name>` | One PLAN.md work package each | One contributor |
+1. Branch from the latest `dev`: `feat/`, `fix/`, `test/`, `eval/`, `docs/`, `chore/` or `ci/`, then a short name.
+2. Make small commits using [Conventional Commits](https://www.conventionalcommits.org/), for example `fix(executor): reuse idempotency key on retry`.
+3. Run the checks below, then open a pull request into `dev`. Say what changed, why, and how you tested it.
+4. Pull requests are squash-merged once CI passes. Releases go from `dev` to `main` in their own pull request.
 
-Prefixes: `feat/` feature · `fix/` bug · `test/` tests only · `eval/` scenarios or eval harness · `ui/` frontend · `docs/` documentation · `chore/` tooling, config · `ci/` pipelines.
-
-Branches that deliver a [PLAN.md](PLAN.md) work package (a coherent group of related tasks, PLAN.md §15) are named `<prefix>/<wp-id>-<short-name>`, for example `eval/p00-wp1-eval-infra`; other branches `<prefix>/<short-name>`. Dependency changes go in their own PR.
-
-Work on one work package at a time: finish and merge a branch before starting the next. Read PLAN.md §21 before starting.
-
-## Day-to-day flow
 ```bash
-# 1. Start from the latest dev
-git switch dev && git pull
-
-# 2. Create a branch for one work package
-git switch -c eval/p00-wp1-eval-infra
-
-# 3. Work in small commits
-git add -p
-git commit -m "feat(policy): evaluate REFUND_WINDOW rule"
-
-# 4. Check before pushing (see SETUP.md for the full list)
-uv run ruff check . && uv run pyright && uv run pytest
-
-# 5. Push and open a PR into dev
-git push -u origin HEAD
-gh pr create --base dev --fill
-
-# 6. After review and green CI: squash-merge and delete the branch
-gh pr merge --squash --delete-branch
-git switch dev && git pull
+uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest
+cd web && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-## Commit messages
-[Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`
+If you change an agent, a prompt, a tool or a policy, run the [regression suite](evals/README.md) and put the numbers in the pull request.
 
-- Types: `feat`, `fix`, `test`, `docs`, `chore`, `ci`, `refactor`, `perf`
-- Scopes (suggested): `policy`, `agent`, `tools`, `executor`, `store`, `scheduler`, `api`, `evals`, `web`, `infra`
-- Summary in imperative mood, at most 72 characters: `fix(executor): reuse idempotency key on retry`
+## Rules that must not break
 
-## Pull requests
-Every PR into `dev` includes:
+1. The model never calls a tool that changes something. It only proposes.
+2. Decisions use facts from the database, never claims from the conversation.
+3. Policies are versioned YAML with a fixed set of operators. No `eval()`, and no policy logic in the guarded agent's prompt.
+4. `DENY` beats `REQUIRE_VERIFICATION`, which beats `REQUIRE_APPROVAL`, which beats `ALLOW`.
+5. Every action carries an idempotency key.
+6. The event log is append-only.
 
-- **What** changed and **why**
-- **How it was tested**: commands run and results
-- **Eval impact**: if agent, policy, prompt or tool behavior changed, the regression-suite table (unauthorized action rate, task success, false-refusal rate) before and after
-- **Screenshots** for UI changes
+Use synthetic data and Stripe test keys only. Never commit secrets.
 
-Checklist:
-- [ ] Branched from the latest `dev`, one work package only
-- [ ] `ruff`, `pyright`, `pytest` pass locally (and the web checks for `web/` changes)
-- [ ] Regression eval suite run if behavior changed; numbers in the description
-- [ ] No architecture invariant broken (`AGENTS.md`)
-- [ ] No secrets, no real PII, Stripe test keys only
-- [ ] Docs and `.env.example` updated if needed
-- [ ] PLAN.md task checkboxes (fully completed tasks only) and §21 updated
+## Common changes
 
-## Releases (`dev` → `main`)
-Cut a release at milestones, with green CI. Both branches are protected: the Python, Web and Docker checks must pass, force-pushes and deletion are blocked, and `main` only takes pull requests.
-```bash
-gh pr create --base main --head dev --title "release: <milestone>" --body "<changes + eval summary>"
-gh pr merge --merge
-git tag -a v0.N.0 -m "<milestone>" && git push --tags
-```
-After a release, fast-forward `dev` to `main` so both branches point at the same commit.
+**A policy rule.** Put a behaviour change in a new version file under `policies/`. Test both sides of every limit (day 30 allowed, day 31 denied), add a scenario, and add the version to `evals/safety_limits.yaml`, written by hand from the business rule. Then run `uv run python -m psa.policy.check policies/`.
 
-## Recipes
+**A scenario.** Add a YAML file under `evals/scenarios/<category>/` and run `uv run python -m evals.validate evals/scenarios`. Never change an expected outcome to make a run pass; if you think it's wrong, say so in the pull request.
 
-### Adding or changing a policy rule
-1. Edit or add YAML in `policies/`. A behavior change goes in a **new policy version** file.
-2. Add unit tests on **both sides of every threshold** (for example, day 30 allowed, day 31 denied).
-3. Add at least one eval scenario that exercises the rule.
-4. Run `uv run python -m psa.policy.check policies/`, then the regression suite; paste the outcome diff in the PR.
-
-### Adding an eval scenario
-1. Create one YAML file in `evals/scenarios/<category>/` (format in `evals/README.md`).
-2. Include the world overrides, session, persona and hidden goal, policy version, injected faults, expected outcome and final state, and forbidden actions.
-3. Run `uv run python -m evals.validate evals/scenarios` and the policy consistency test (`tests/evals/test_policy_consistency.py`).
-4. Never change an existing scenario's expected outcome to make a run pass. Raise it in the PR instead.
-
-### Adding a tool
-1. Read tools: add to the tool registry, the MCP server and both agents' tool lists.
-2. Write (side-effecting) tools: reachable only through the executor, never directly from the guarded agent. Require an idempotency key.
-3. Add tests for success, timeout, error and duplicate-call cases.
+**An action.** Register it in a domain pack (`src/psa/domains/`) and let `ActionService` run it. Never call a handler or gateway directly. Test success, timeout, error and duplicate calls.
 
 ## Code style
-- Python: ruff (lint and format), pyright (strict in `policy/` and `executor/`), type hints everywhere, Pydantic v2 models at boundaries.
-- TypeScript: strict mode, ESLint.
-- Keep side effects in `tools/` and `executor/`; keep the policy engine pure.
-- Tests sit in `tests/`, mirroring `src/psa/`.
-- Review every diff before merging; take extra care with `policy/` and `executor/`.
+
+Python 3.12 with type hints, checked by ruff and pyright. TypeScript in strict mode. Keep the policy engine free of side effects, and mirror `src/psa/` in `tests/`.
+
+By contributing, you agree that your work is licensed under [Apache-2.0](LICENSE).
