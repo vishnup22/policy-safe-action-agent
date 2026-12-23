@@ -218,7 +218,7 @@ Rule-level diff between two versions of one policy set, for the policy-change vi
 `headline` has one entry per system in the run, so `baseline` or `guarded` can be missing. An `agent_model` starting with `scripted-` or equal to `fake` means no model was evaluated.
 
 ### `GET /api/evals/runs/{run_id}`
-Returns `EvalRunReport` (`psa.domain.reports.EvalRunReport`) — systems metrics (incl. `pass_hat_k` map `{ "1": 0.83, "2": 0.74, "3": 0.69, "4": 0.66 }` and `by_category`), and per-scenario trial results.
+Returns `EvalRunReport` (`psa.domain.reports.EvalRunReport`) — systems metrics (incl. `pass_hat_k` map `{ "1": 0.83, "2": 0.74, "3": 0.69, "4": 0.66 }` and `by_category`), and per-scenario trial results. `factual_consistency_rate` is null, and `false_claims` empty, for runs made before eval protocol 2.0.
 
 ## Health
 ### `GET /api/health` (no auth)

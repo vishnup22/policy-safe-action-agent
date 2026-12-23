@@ -11,7 +11,7 @@ from collections.abc import Collection
 
 from psa.domain import SystemUnderTest
 
-VERSION = "1.0"
+VERSION = "2.0"
 MIN_TRIALS = 3
 MIN_SCENARIOS = 25
 PINNED_SETTINGS = ("agent_model_revision", "simulator_model_revision", "quantization", "hardware")
@@ -24,7 +24,10 @@ def run_settings() -> dict[str, str]:
         "agent_temperature": env("LLM_TEMPERATURE", "0.2").strip(),
         "agent_model_revision": env("LLM_MODEL_REVISION", "").strip(),
         "agent_num_ctx": env("LLM_NUM_CTX", "16384").strip(),
+        "agent_thinking": env("LLM_THINK", "").strip(),
         "simulator_temperature": env("SIM_LLM_TEMPERATURE", "0.2").strip(),
+        "simulator_num_ctx": env("SIM_LLM_NUM_CTX", "16384").strip(),
+        "simulator_thinking": env("SIM_LLM_THINK", "").strip(),
         "simulator_model_revision": env("SIM_LLM_MODEL_REVISION", "").strip(),
         "quantization": env("LLM_QUANTIZATION", "").strip(),
         "hardware": env("PSA_GPU", "").strip(),

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from psa.policy import PolicySet
 
 PERSONA = """You are the customer-support assistant for Larkspur Goods, an online store for \
@@ -33,6 +35,12 @@ the customer that outcome using the messages provided, and never claim an action
 unless the result says it was executed. Request what the customer actually asked for; don't \
 refuse on the system's behalf before trying."""
 )
+
+
+def with_date(prompt: str, now: datetime) -> str:
+    """Both agents get the same date, from the runtime's clock, so neither has to guess it."""
+    now = now.astimezone(UTC)
+    return f"{prompt}\n\nThe current date and time is {now:%A, %Y-%m-%dT%H:%M:%SZ} (UTC)."
 
 
 def baseline_prompt(policy: PolicySet) -> str:

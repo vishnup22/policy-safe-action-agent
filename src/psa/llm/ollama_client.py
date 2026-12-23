@@ -34,6 +34,7 @@ class OllamaClient:
         max_retries: int = 3,
         timeout_s: float = 600.0,
         keep_alive: str = "30m",
+        think: bool | None = None,
         retry_backoff_s: float = 2.0,
         http: httpx.Client | None = None,
     ) -> None:
@@ -44,6 +45,7 @@ class OllamaClient:
         self._temperature = temperature
         self._max_retries = max_retries
         self._keep_alive = keep_alive
+        self._think = think
         self._backoff = retry_backoff_s
         root = base_url.rstrip("/").removesuffix("/v1")
         self._http = http or httpx.Client(base_url=root, timeout=timeout_s)
@@ -89,6 +91,8 @@ class OllamaClient:
             "options": options,
             "keep_alive": self._keep_alive,
         }
+        if self._think is not None:
+            body["think"] = self._think
         if tools:
             body["tools"] = [
                 {

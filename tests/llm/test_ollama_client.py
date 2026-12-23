@@ -136,3 +136,11 @@ def test_env_selects_native_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_model_required() -> None:
     with pytest.raises(ValueError, match="LLM_MODEL"):
         OllamaClient(model="")
+
+
+@pytest.mark.parametrize(("think", "sent"), [(None, {}), (False, {"think": False})])
+def test_thinking_is_sent_only_when_configured(think: bool | None, sent: dict[str, bool]) -> None:
+    server = _Server(httpx.Response(200, json=_reply({"role": "assistant", "content": "Hi"})))
+    client = _client(server, think=think)
+    client.complete(system="s", transcript=[client.user_message("hello")])
+    assert {k: v for k, v in server.requests[0].items() if k == "think"} == sent
