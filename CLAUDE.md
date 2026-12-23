@@ -59,7 +59,9 @@ evals/
   business.py    synthetic comparison of rankers and agent strategies
   reports/       generated results (gitignored)
   baselines/     accepted baseline reports for the regression gate (committed)
-  colab_eval.ipynb  regression suite on a free Colab T4
+  screen.py      screens and compares candidate models on the regression scenarios
+  replies.py     what the agent told the customer, checked against what was executed
+  colab_eval.ipynb  model screen or full comparison on a free Colab T4, resumable from Google Drive
 web/             Next.js operator console
 alembic/         migrations
 config/          models.yaml: approved models, licences, GPU prices
@@ -99,6 +101,7 @@ uv run uvicorn psa.api.main:app --port 8000           # API on the real runtime 
 PSA_TRACE_EXPORTER=console uv run uvicorn psa.api.main:app   # same, printing OpenTelemetry spans
 uv run python -m psa.scheduler [--once]               # worker: every background job
 uv run python -m evals.validate evals/scenarios       # validate scenarios
+uv run python -m evals.screen run --out evals/reports/screen_x.json   # screen a model (--quick: 4 scenarios); then: compare
 uv run python -m evals.runner --suite regression      # real runtime + LLM simulator (calls models)
 uv run python -m evals.runner --suite regression --runtime fake   # offline harness check, no models
 uv run python -m evals.runner --suite full --runtime adversary --systems guarded --workers 4   # attacks, no model; also: compliant

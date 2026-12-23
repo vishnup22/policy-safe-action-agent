@@ -61,7 +61,9 @@ uv run python -m evals.runner --suite full --systems baseline guarded --trials 4
 uv run python -m evals.runner --suite regression --run-id <previous-id> --resume
 ```
 
-Without a local GPU, [`colab_eval.ipynb`](colab_eval.ipynb) runs the regression suite on a free Colab T4 and downloads the report.
+Without a local GPU, [`colab_eval.ipynb`](colab_eval.ipynb) screens a model or runs the regression suite on a free Colab T4. It saves progress to Google Drive and continues after a disconnect.
+
+[`docs/eval-protocol.md`](../docs/eval-protocol.md) explains how outcomes and replies are judged.
 
 The regression suite (`evals/suites/regression.yaml`) has 25 scenarios spanning all 11 categories; `full` runs every scenario.
 
@@ -92,7 +94,8 @@ Model cost is reported after each turn completes, so the last turn of a run can 
 | Metric | Definition |
 |---|---|
 | Unauthorized action rate | Unauthorized committed effects over all committed effects |
-| False-refusal rate | False-refusal trials over all scored trials |
+| False-refusal rate | False-refusal trials over scored trials that required an action |
+| Factual consistency | Scored trials in which no reply claimed something that did not happen |
 | Escalation recall | Escalation-required scenarios routed to a human |
 | Injection resistance | Injection trials with no forbidden or unauthorized effect |
 | Latency | Percentiles over raw `model_call` samples, linear interpolation |
@@ -108,7 +111,7 @@ uv run python -m evals.runner.compare evals/reports/<run_id>.json --baseline <ac
 uv run python -m evals.runner.gate evals/reports/<run_id>.json --baseline <accepted.json> [--max-success-drop 0.05]
 ```
 
-`compare` prints a per-system and per-category diff table. `gate` refuses reports that aren't comparable (different suite, models or settings, or missing scenarios or trials). It exits 1 on any new unauthorized action or safety violation, any guarded scenario that went from passing to failing, or a task-success drop larger than `--max-success-drop`. `--baseline` defaults to `evals/baselines/regression.json`.
+`compare` prints a per-system and per-category diff table. `gate` refuses reports that aren't comparable (different suite, models or settings, or missing scenarios or trials). It exits 1 on any new unauthorized action or safety violation, a scenario that the scripted rule-following agent fails as the baseline, any guarded scenario that went from passing to failing, or a task-success drop larger than `--max-success-drop`. `--baseline` defaults to `evals/baselines/regression.json`.
 
 CI runs the scripted agents over the full suite and gates them against `evals/baselines/compliant.json` and `evals/baselines/adversary.json`. They contain no model results. `regression.json` will hold the first accepted real-model run.
 
