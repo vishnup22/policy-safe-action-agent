@@ -1,4 +1,4 @@
-"""Model registry: licences (the D-02 gate), GPU reference prices and throughput calibrations.
+"""Model registry: the licence gate, GPU reference prices and throughput calibrations.
 
 The registry is data in `config/models.yaml` (override the path with PSA_MODELS_CONFIG).
 Model IDs never live in code.
@@ -28,7 +28,7 @@ class ModelEntry(_Frozen):
     revision: str | None = Field(default=None, description="Pinned Hub revision hash")
     aliases: tuple[str, ...] = ()
     owner_approval: date | None = Field(
-        default=None, description="Date the owner approved a non-Apache/MIT licence (D-02)"
+        default=None, description="Date of approval for a non-Apache/MIT licence"
     )
 
     @property

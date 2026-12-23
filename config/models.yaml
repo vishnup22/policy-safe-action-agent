@@ -1,10 +1,10 @@
-# Model registry: licence gate (PLAN.md D-02), GPU reference prices and throughput
-# calibrations for cost accounting (§10.6). Loaded by psa.llm.registry.
+# Model registry: licence gate, GPU reference prices and throughput
+# calibrations for cost accounting. Loaded by psa.llm.registry.
 #
 # A model is approved when its licence is apache-2.0 or mit, or when owner_approval
-# records the date the owner approved that specific model. Licences come from the
-# Hugging Face Hub tags read on 2026-12-03 (PLAN.md §10.3); re-check them, and read the
-# licence text, before a model is used in a published eval (P00-T08).
+# records the date that specific model was approved. Licences come from the
+# Hugging Face Hub tags read on 2026-12-03; re-check them, and read the
+# licence text, before a model is used in a published eval.
 #
 # `aliases` are the names runtimes serve a model under (Ollama tags, vLLM served names,
 # router IDs). Matching is exact and case-insensitive.
@@ -49,7 +49,7 @@ models:
   - id: Qwen/Qwen3-30B-A3B-Instruct-2507
     licence: apache-2.0
     aliases: [qwen3:30b-a3b-instruct-2507-q4_K_M]
-  # Custom licences: refused in open-weight profiles until owner_approval is set (D-02).
+  # Custom licences: refused in open-weight profiles until owner_approval is set.
   - id: Qwen/Qwen2.5-3B-Instruct
     licence: other
     aliases: [qwen2.5:3b]
@@ -66,7 +66,7 @@ models:
     licence: gemma
     aliases: [gemma3:12b]
 
-# Reference hourly prices turn measured throughput into USD (§10.6). They are list prices
+# Reference hourly prices turn measured throughput into USD. They are list prices
 # for an equivalent on-demand cloud GPU, not what a free GPU costs; verify before quoting.
 gpus:
   t4:
@@ -75,6 +75,6 @@ gpus:
     provisional: true
 
 # Single-stream throughput per (model, quantisation, GPU), produced by
-# `python -m psa.llm.calibrate`. Empty until measured (PLAN.md EV-04): until then every
+# `python -m psa.llm.calibrate`. Empty until measured: until then every
 # self-hosted call is reported as unpriced, never as $0.
 calibrations: []

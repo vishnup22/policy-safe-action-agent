@@ -176,12 +176,3 @@ class Health(Model):
     status: Literal["ok"] = "ok"
     version: str = "0.1.0"
     policy_version: str
-
-
-class ErrorDetail(Model):
-    code: str
-    message: str
-
-
-class ErrorResponse(Model):
-    error: ErrorDetail
