@@ -1,6 +1,6 @@
 # Architecture
 
-How the platform is put together today. The roadmap and the reasons behind decisions are in [PLAN.md](../PLAN.md); the HTTP contract is in [contracts/api.md](contracts/api.md).
+How the platform is put together today. The reasons behind it are in [design.md](design.md); the HTTP contract is in [contracts/api.md](contracts/api.md).
 
 ## The one path to a change
 

@@ -7,7 +7,6 @@ How to get a working development environment. Commands work in Git Bash or Power
 | Tool | Version | Install (Windows) | Check |
 |---|---|---|---|
 | Git | 2.45+ | `winget install Git.Git` | `git --version` |
-| GitHub CLI | 2.60+ | `winget install GitHub.cli` | `gh auth status` |
 | uv (Python manager) | latest | `winget install astral-sh.uv` | `uv --version` |
 | Python | 3.12 | `uv python install 3.12` | `uv run python --version` |
 | Node.js | 22 LTS or newer | `winget install OpenJS.NodeJS.LTS` | `node --version` |
@@ -15,13 +14,11 @@ How to get a working development environment. Commands work in Git Bash or Power
 | Docker Desktop | latest | `winget install Docker.DockerDesktop` | `docker compose version` |
 | Ollama (default model server) | latest | `winget install Ollama.Ollama` | `ollama --version` |
 
-Optional:
-- A **Stripe** account in test mode (secret key starting with `sk_test_`). Without one, refunds go through the built-in simulator.
-- A **LangSmith** API key for tracing.
+Optional: a **Stripe** account in test mode (secret key starting with `sk_test_`). Without one, refunds go through the built-in simulator.
 
 ## 2. Clone
 ```bash
-git clone https://github.com/vishnup22/-policy-safe-action-agent.git policy-safe-action-agent
+git clone https://github.com/vishnup22/policy-safe-action-agent.git
 cd policy-safe-action-agent
 ```
 
@@ -41,7 +38,6 @@ cp .env.example .env
 | `STRIPE_SECRET_KEY` | `sk_test_…` | Test mode only. The placeholder selects the simulator; a `sk_live_` key aborts startup |
 | `PSA_TRACE_EXPORTER` | *(blank)*, `console`, `otlp` | Optional OpenTelemetry tracing; see §8 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | `http://localhost:4318` | Standard OTLP settings, used when `PSA_TRACE_EXPORTER=otlp` |
-| `LANGSMITH_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_PROJECT` | | Optional |
 | `APP_AUTH_SECRET` | 32+ random characters | Signs console session tokens |
 | `DEMO_PASSCODE` | any string | Shared demo sign-in. Refused when `PSA_PROFILE` is `pilot` or `production` |
 | `PSA_PROFILE` | `development` | `demo`, `eval`, `pilot` and `production` accept only the models listed in `config/models.yaml` |
@@ -75,7 +71,7 @@ Measured on a laptop with an RTX 3060 (6 GB) and 16 GB RAM, real guarded-agent t
 | `qwen2.5:14b` | Looks up the order, refunds once | Denied, explains the 30-day window | ~115 s |
 | `llama3.1` (8B) | Asks questions instead of acting | Same | ~15–35 s |
 
-On a small GPU, run the full suite overnight, use a hosted provider, or use a free Colab T4 with [`evals/colab_eval.ipynb`](evals/colab_eval.ipynb). By default it screens a model on a few scenarios; `STAGE = "full"` runs the guarded-versus-baseline comparison. It saves its progress to Google Drive, so choosing **Run all** again continues an interrupted run.
+On a small GPU, run the full suite overnight, use a hosted provider, or use a free Colab T4 with [`evals/colab_eval.ipynb`](../evals/colab_eval.ipynb). By default it compares three candidate models; `STAGE = "full"` runs the guarded-versus-baseline comparison. It saves its progress to Google Drive, so choosing **Run all** again continues an interrupted run.
 
 **Other providers.** Set `LLM_PROVIDER`, `LLM_MODEL` and, where needed, `LLM_API_KEY` and `LLM_BASE_URL`:
 

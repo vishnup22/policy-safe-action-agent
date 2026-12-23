@@ -26,7 +26,7 @@ The pieces are the ones `infra/docker-compose.yml` runs locally:
 | API | `infra/api.Dockerfile` (`uvicorn psa.api.main:app` on port 8000) | |
 | Worker | API image: `python -m psa.scheduler` | Follow-ups, unanswered payments, webhooks, outcomes and scheduled runs. Run at least one |
 | Console | `infra/web.Dockerfile` with build args `NEXT_PUBLIC_API_URL=<public API URL>` and `NEXT_PUBLIC_API_MODE=live` | `NEXT_PUBLIC_*` values are baked in at build time |
-| Model | a hosted provider reachable from the API | Free hosts have no GPU; use `groq`, `openrouter`, `huggingface` or `openai_compat` (see SETUP.md §4) |
+| Model | a hosted provider reachable from the API | Free hosts have no GPU; use `groq`, `openrouter`, `huggingface` or `openai_compat` (see [setup.md](setup.md), section 4) |
 
 API environment:
 
@@ -37,13 +37,13 @@ API environment:
 | `DEMO_PASSCODE` | shared passcode, demo profile only; pick a long random one |
 | `PSA_DATA_KEY`, `PSA_RETENTION_DAYS` | encryption and retention |
 | `METRICS_TOKEN` | bearer token for `/metrics` |
-| `SHOPIFY_*` | a development store (SETUP.md §10) |
+| `SHOPIFY_*` | a development store ([setup.md](setup.md), section 10) |
 | `APP_AUTH_SECRET` | 32+ random characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `WEB_ORIGIN` | the console's public origin, for CORS (for example `https://console.example.com`) |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | hosted model settings; the same for `SIM_LLM_*` only if evals run there |
 | `STRIPE_SECRET_KEY` | an `sk_test_` key, or leave the placeholder to use the simulator. A live key stops the app |
 | `REPORTS_DIR` | directory with eval report JSON files for the eval dashboard (default `evals/reports`) |
-| `PSA_TRACE_EXPORTER`, `OTEL_EXPORTER_OTLP_*` | optional tracing (SETUP.md, Tracing) |
+| `PSA_TRACE_EXPORTER`, `OTEL_EXPORTER_OTLP_*` | optional tracing ([setup.md](setup.md), Tracing) |
 
 ### Authentication
 
@@ -59,7 +59,7 @@ These are not optional, and some need work outside this repository:
 - Scrape `GET /metrics` and alert on `psa_changes_need_attention`, `psa_webhooks_failed` and `psa_follow_ups_overdue`. Use `GET /api/ready` for health checks.
 - Run at least one worker. Without it, unanswered payments are never confirmed.
 - Read the open risks in [security/threat-model.md](security/threat-model.md).
-- Live Stripe keys and non-development Shopify stores are refused in code. Changing that needs the approvals in PLAN.md §20.2 (AC-05, AC-13).
+- Live Stripe keys and non-development Shopify stores are refused in code. Work through [going-live.md](going-live.md) before changing that.
 
 ### Checks after deploying
 

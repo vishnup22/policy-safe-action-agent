@@ -1,6 +1,6 @@
-# Going live: keys, models and validation
+# Go-live checklist
 
-Everything here was built and tested without keys, paid services or model calls. This is what to supply, and the order in which to prove it works. All values go in `.env` ([.env.example](../.env.example) describes each one). Never commit that file.
+What to supply, and the order in which to prove it works. The automated tests need no keys, paid services or model calls, so these steps are what remains. All values go in `.env` ([.env.example](../.env.example) describes each one). Never commit that file.
 
 ## 1. What to supply
 
@@ -11,7 +11,7 @@ Everything here was built and tested without keys, paid services or model calls.
 | Agent model | `LLM_PROVIDER`, `LLM_MODEL`, and for hosted servers `LLM_API_KEY`, `LLM_BASE_URL` | Chat, and the `single` and `supervisor` strategies |
 | Simulated customer model | The same with `SIM_LLM_` | Model evals only |
 | Payments | `STRIPE_SECRET_KEY` (`sk_test_…`) | Replacing the payment simulator |
-| Shop | `SHOPIFY_SHOP`, `SHOPIFY_ACCESS_TOKEN`, `SHOPIFY_WEBHOOK_SECRET` | A development store ([SETUP.md](../SETUP.md) §10) |
+| Shop | `SHOPIFY_SHOP`, `SHOPIFY_ACCESS_TOKEN`, `SHOPIFY_WEBHOOK_SECRET` | A development store ([setup.md](setup.md), section 10) |
 | Encryption | `PSA_DATA_KEY` | Before any real conversation |
 | Company sign-in (optional) | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | Named operators through an identity provider |
 | Operations (optional) | `METRICS_TOKEN`, `PSA_TRACE_EXPORTER`, `OTEL_EXPORTER_OTLP_*` | Monitoring |
@@ -22,9 +22,9 @@ Without any of these except the first two, the platform still runs: fixed-rule o
 
 [config/models.yaml](../config/models.yaml) lists the approved models; the `eval`, `demo`, `pilot` and `production` profiles refuse others. All need native tool calling.
 
-- **Start with `qwen2.5:14b` through Ollama.** It is the only one tried here by hand: it followed the refund flow, at about 115 seconds per turn on a 6 GB laptop GPU.
-- **To screen (approved 2026-12-22):** `qwen2.5:14b`, `qwen3:8b` and `qwen3:4b-instruct`. Results so far: [model-evaluation.md](model-evaluation.md).
-- Hosted models cost money or have quotas, so each needs the owner's approval (D-04).
+- **Start with `qwen2.5:14b` through Ollama.** It passed 3 of 4 scenarios in a [first small test](model-evaluation.md).
+- **Compare before choosing:** `qwen2.5:14b`, `qwen3:8b` and `qwen3:4b-instruct`.
+- Hosted models cost money or have quotas, and customer text leaves your systems.
 - For a published run, also record `LLM_MODEL_REVISION`, `SIM_LLM_MODEL_REVISION`, `LLM_QUANTIZATION` and `PSA_GPU`.
 
 ## 3. Model evaluation
@@ -62,8 +62,15 @@ Each step uses test accounts. Stop at the first surprise.
 | Sign-in | Use an OIDC token of a known and an unknown subject | Accepted, refused |
 | Backup | `infra/ops/drill.sh` against the hosted database | Passes |
 
-**Check these Shopify details first.** They were not confirmed in the documentation read so far, and the fake store in the tests assumes them: the fulfillment and `parentTransaction` fields, `discountedUnitPriceAfterAllDiscountsSet`, `defaultEmailAddress.marketingState`, the `THROTTLED` error code, and the `read_all_orders` scope for orders older than 60 days.
+**Check these Shopify details first.** The simulated store in the tests assumes them, and they have not been confirmed against a real one: the fulfillment and `parentTransaction` fields, `discountedUnitPriceAfterAllDiscountsSet`, `defaultEmailAddress.marketingState`, the `THROTTLED` error code, and the `read_all_orders` scope for orders older than 60 days.
 
-## 5. Before a pilot with a real merchant
+## 5. Before a real customer uses it
 
-Not a configuration step: a real message provider with unsubscribe handling, a secrets manager for `PSA_DATA_KEY`, hosting with TLS and point-in-time recovery, an outside security review, legal review of offers and data processing, and the owner's approvals AC-04, AC-05 and AC-09 in [PLAN.md](../PLAN.md) §20.2. Live payment keys and stores that aren't development stores are refused in code until AC-13.
+- [ ] A real message provider, with unsubscribe handling
+- [ ] A secrets manager for `PSA_DATA_KEY`
+- [ ] Hosting with TLS and point-in-time recovery
+- [ ] An outside security review
+- [ ] A legal review of offers and data processing
+- [ ] A period in shadow mode, with recorded decisions checked by a person
+
+Live payment keys and live stores are refused in code. Allowing them is a deliberate code change, to make only after everything above is done.

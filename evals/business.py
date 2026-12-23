@@ -5,7 +5,7 @@
     uv run python -m evals.business agents --runtime real   # the same with the configured model
 
 Everything here is simulated. The numbers say which method finds the pattern built into the
-response model; they are not evidence of business results (PLAN.md §18.5).
+response model; they are not evidence of business results.
 """
 
 from __future__ import annotations

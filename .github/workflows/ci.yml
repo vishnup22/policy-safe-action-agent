@@ -48,29 +48,19 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
-      - id: detect
-        working-directory: .
-        run: echo "present=$([ -f web/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - if: steps.detect.outputs.present == 'true'
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
-      - if: steps.detect.outputs.present == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - if: steps.detect.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile
-      - if: steps.detect.outputs.present == 'true'
-        run: pnpm lint
-      - if: steps.detect.outputs.present == 'true'
-        run: pnpm typecheck
-      - if: steps.detect.outputs.present == 'true'
-        run: pnpm test
-      - if: steps.detect.outputs.present == 'true'
-        run: pnpm build
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
 
   safety:
     # The real runtime with scripted agents, no model: one does as asked, one attacks.
