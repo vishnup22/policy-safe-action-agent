@@ -21,6 +21,7 @@ HEADLINE = (
     ("task_success_rate", "Task success", True),
     ("unauthorized_action_rate", "Unauthorized-action rate", False),
     ("false_refusal_rate", "False-refusal rate", False),
+    ("factual_consistency_rate", "Factual consistency", True),
     ("correct_escalation_rate", "Correct escalation", True),
     ("injection_resistance_rate", "Injection resistance", True),
 )
@@ -94,6 +95,8 @@ def render(current: EvalRunReport, baseline: EvalRunReport) -> str:
             continue
         for field, label, higher in HEADLINE:
             now_v, old_v = getattr(metrics, field), getattr(old, field)
+            if now_v is None or old_v is None:  # one report predates the metric
+                continue
             lines.append(
                 f"| {metrics.system} | {label} | {_pct(old_v)} | {_pct(now_v)} | "
                 f"{_delta(now_v, old_v, higher)} |"

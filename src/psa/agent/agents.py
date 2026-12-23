@@ -136,7 +136,7 @@ class _AgentBase:
     ) -> TurnResultInternal:
         state = run_turn(
             llm=self.llm,
-            system=self.system_prompt(),
+            system=prompts.with_date(self.system_prompt(), self.clock.now()),
             tools=self.tools(),
             transcript=transcript,
             dispatch=self.dispatch,

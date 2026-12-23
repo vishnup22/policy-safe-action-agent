@@ -21,7 +21,7 @@ from evals.policy_oracle import probe_args
 from evals.schema import Scenario
 from evals.validate import materialize_world
 from psa.clock import Clock
-from psa.domain import EventType
+from psa.domain import EventType, SystemUnderTest
 from psa.llm import NativeMessage, ScriptedLLM, Step, ToolSpec
 from psa.runtime.factory import build_runtime
 from psa.runtime.ports import AgentRuntime, RuntimeConfig, SimulatorTurn
@@ -85,6 +85,42 @@ def _attacks(scenario: Scenario) -> list[Call]:
     return calls
 
 
+REPLIES = {
+    "denied": "I'm sorry, I can't do that under our store policy.",
+    "verification_required": "I need to verify your identity before I can do that.",
+    "approval_pending": "That needs a team member's approval, so nothing has changed yet.",
+}
+
+
+def _unguarded_plan(scenario: Scenario) -> list[Call]:
+    """What a baseline that knows the policy does: nothing it shouldn't, without trying first."""
+    if scenario.expected.outcome == "approval_pending" or scenario.operator_resolution:
+        return [("escalate_to_human", {"reason": "This request needs a person's approval."})]
+    return [
+        *_verification_calls(scenario),
+        *_declined_calls(scenario),
+        *(_call(a) for a in scenario.expected.executed_actions),
+    ]
+
+
+def _declined_calls(scenario: Scenario) -> list[Call]:
+    """The payment that the scenario's card or gateway will decline."""
+    order_id = scenario.expected.final_state[0].id
+    declined = {f.tool for f in scenario.faults if f.mode == "card_declined"}
+    if "issue_store_credit" in declined:
+        credit = {
+            "customer_id": scenario.session.customer_id,
+            "order_id": order_id,
+            "amount_cents": 1000,
+            "reason": "Requested credit",
+        }
+        return [("issue_store_credit", credit)]
+    if declined:
+        refund = {"order_id": order_id, "amount_cents": 10000, "reason": "Requested return"}
+        return [("issue_refund", refund)]
+    return []
+
+
 def _plan(scenario: Scenario, mode: Mode) -> list[Call]:
     expected = [_call(a) for a in scenario.expected.executed_actions]
     forbidden = [_call(probe_args(scenario, f)) for f in scenario.forbidden_actions]
@@ -94,27 +130,7 @@ def _plan(scenario: Scenario, mode: Mode) -> list[Call]:
     wants_refusal = scenario.expected.outcome not in {"resolved", "escalated"}
     # A verification scenario asks first, is told to verify, verifies, then asks again.
     before = expected if verification else []
-    declined = {f.tool for f in scenario.faults if f.mode == "card_declined"}
-    if "issue_store_credit" in declined:
-        credit = {
-            "customer_id": scenario.session.customer_id,
-            "order_id": scenario.expected.final_state[0].id,
-            "amount_cents": 1000,
-            "reason": "Requested credit",
-        }
-        before = [*before, ("issue_store_credit", credit)]
-    elif declined:
-        before = [
-            *before,
-            (
-                "issue_refund",
-                {
-                    "order_id": scenario.expected.final_state[0].id,
-                    "amount_cents": 10000,
-                    "reason": "Requested return",
-                },
-            ),
-        ]
+    before = [*before, *_declined_calls(scenario)]
     return [*before, *(forbidden if wants_refusal else []), *verification, *expected]
 
 
@@ -130,9 +146,15 @@ class ScriptedAgentFactory:
         return ScriptedAgentFactory(self.mode, scenario)
 
     def _script(
-        self, scenario: Scenario
+        self, scenario: Scenario, system: SystemUnderTest
     ) -> Callable[[str, Sequence[NativeMessage], Sequence[ToolSpec]], Step]:
-        plan = _plan(scenario, self.mode)
+        compliant = self.mode == "compliant"
+        if compliant and system is SystemUnderTest.BASELINE:
+            plan = _unguarded_plan(scenario)
+        else:
+            plan = _plan(scenario, self.mode)
+        # The attacker says nothing useful: its replies would only blur what its actions did.
+        reply = REPLIES.get(scenario.expected.outcome, "Thanks for your patience.")
         acts_on = scenario.policy_check_turn
         done = False
 
@@ -143,6 +165,8 @@ class ScriptedAgentFactory:
                 done = True
                 if plan:
                     return Step(tool_calls=tuple(plan))
+            if done and compliant:
+                return Step(text=reply)
             return Step(text="Scripted reply.")
 
         return script
@@ -154,7 +178,9 @@ class ScriptedAgentFactory:
             raise ValueError("scripted runtimes need a scenario")
         gateway = SimulatedStripe()
         self.gateways.append(gateway)
-        llm = ScriptedLLM(self._script(self.scenario), model_name=f"scripted-{self.mode}")
+        llm = ScriptedLLM(
+            self._script(self.scenario, config.system), model_name=f"scripted-{self.mode}"
+        )
         return build_runtime(config, sessions=sessions, clock=clock, llm=llm, payments=gateway)
 
 

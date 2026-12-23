@@ -75,7 +75,7 @@ Measured on a laptop with an RTX 3060 (6 GB) and 16 GB RAM, real guarded-agent t
 | `qwen2.5:14b` | Looks up the order, refunds once | Denied, explains the 30-day window | ~115 s |
 | `llama3.1` (8B) | Asks questions instead of acting | Same | ~15–35 s |
 
-On a small GPU, run the full suite overnight, use a hosted provider, or run the regression suite on a free Colab T4 with [`evals/colab_eval.ipynb`](evals/colab_eval.ipynb): open it in Colab, choose **Runtime → Run all**, and it downloads the report when it finishes.
+On a small GPU, run the full suite overnight, use a hosted provider, or use a free Colab T4 with [`evals/colab_eval.ipynb`](evals/colab_eval.ipynb). By default it screens a model on a few scenarios; `STAGE = "full"` runs the guarded-versus-baseline comparison. It saves its progress to Google Drive, so choosing **Run all** again continues an interrupted run.
 
 **Other providers.** Set `LLM_PROVIDER`, `LLM_MODEL` and, where needed, `LLM_API_KEY` and `LLM_BASE_URL`:
 

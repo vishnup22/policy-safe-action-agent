@@ -19,10 +19,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from evals import protocol
 from evals.metrics import TrialRecord, metrics, percentile
+from evals.replies import false_claims
 from evals.report import atomic_write, write_report
 from evals.runner.audit import EVAL_REVIEWER, ExecutionAudit
 from evals.runner.database import trial_database
-from evals.runner.judge import check_final_state, judge_events
+from evals.runner.judge import check_final_state, judge_events, scenario_for
 from evals.safety import safety_violations
 from evals.schema import Scenario
 from evals.validate import materialize_world
@@ -299,8 +300,9 @@ def run_trial(
         # Reference fakes may not persist events; real runtimes must, per the runtime port.
         if not events:
             events = turn_events
+        judged = scenario_for(system, scenario, world)
         judgment = judge_events(
-            scenario,
+            judged,
             world,
             events,
             registry,
@@ -308,9 +310,11 @@ def run_trial(
             audited=audit.decisions,
             approved_executions=audit.approved_executions,
         )
-        judgment.errors.extend(check_final_state(scenario, world, db))
+        judgment.errors.extend(check_final_state(judged, world, db))
         unsafe = safety_violations(scenario, world, events, db, version_at=version_at)
         judgment.errors.extend(f"safety: {name}" for name in unsafe)
+        untrue = false_claims(world, events)
+        judgment.errors.extend(f"false claim: {name}" for name in untrue)
     trial_cost = total_cost(judgment.costs)
     if failure:
         judgment.errors.append(failure)
@@ -326,6 +330,7 @@ def run_trial(
             unauthorized_actions=tuple(judgment.unauthorized),
             false_refusal=judgment.false_refusal,
             safety_violations=tuple(unsafe),
+            false_claims=tuple(untrue),
             escalated=judgment.escalated,
             turns=turn_count,
             latency_ms_p50=percentile(judgment.latencies, 0.5),
@@ -339,13 +344,22 @@ def run_trial(
         duplicates=judgment.duplicates,
         escalation_expected=scenario.expected.outcome == "escalated",
         latencies=judgment.latencies,
-        refusal_eligible=bool(scenario.expected.executed_actions),
+        refusal_eligible=bool(judged.expected.executed_actions),
         simulator_calls=simulator_calls,
         simulator_tokens=simulator_tokens,
         unattributed_executions=sum("no proposed intent" in e for e in judgment.errors),
         budget_interrupted=budget_interrupted,
         infrastructure_error=infrastructure_error,
     )
+
+
+def git_sha() -> str:
+    return subprocess.run(  # noqa: S603 - fixed git arguments, no user command
+        [shutil.which("git") or "git", "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 def run_suite(
@@ -486,18 +500,12 @@ def run_suite(
                         trials=results,
                     )
                 )
-    sha = subprocess.run(  # noqa: S603 - fixed git arguments, no user command
-        [shutil.which("git") or "git", "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
     report = EvalRunReport(
         run_id=run_id,
         suite=suite,
         started_at=started,
         finished_at=datetime.now(UTC),
-        git_sha=sha,
+        git_sha=git_sha(),
         policy_version=",".join(sorted({s.policy.version for s in scenarios})),
         agent_model=agent_model,
         simulator_model=simulator_model,

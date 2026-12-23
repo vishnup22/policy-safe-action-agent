@@ -1143,7 +1143,7 @@ Three things changed from r3. The Shopify adapter came before agent hierarchies 
 |---|---|---|---|
 | **A** Evidence and eval infrastructure | Eval protocol, calibrated costs, model registry and profiles, call and token budgets, decision replay, outcome audit independent of the policy engine, comparable-report gate, scripted suites in CI | Gate rejects incomplete or incomparable reports; replay detects tampering | Tested |
 | **B** Safe execution | Grants, idempotency row as outbox, no transaction during model or provider calls, reconciler, cumulative limits, resource locks, operator accounts and roles, unguarded code kept out of the production image | No execution without a grant; crash tests pay once; attacker suite has no violations | Tested |
-| **C** Evaluation framework | Guarded against baseline, repeated trials, 95% intervals, failure reasons, calibration and screening tools | Real-model runs with at least 3 trials | Tools tested; **runs not started** |
+| **C** Evaluation framework | Guarded against baseline, repeated trials, 95% intervals, failure reasons, calibration and screening tools | Real-model runs with at least 3 trials | Tools tested under protocol 2.0; a local smoke test ran; **publishable runs not started** |
 | **D** Domain-independent core | Domain packs, principals, objectives, budgeted runs, tenants, spending limits, kill switch | The appointments business in `tests/domain` needs no core change | Tested |
 | **E** Shopify | GraphQL client, signed webhooks, sync, freshness rule, read-only, shadow and live modes, refunds, cancellations and address changes | Works on a real development store | Tested on a fake store; **never run live** |
 | **F** Business workflows | Retention, revenue, profitability and operations; consent and opt-out; outcome ledger with holdouts | Margin against doing nothing, on real outcomes | Simulated |
@@ -2543,6 +2543,7 @@ Implementation status: NOT STARTED, IN PROGRESS, BLOCKED (state the blocker; a m
 | Tenant isolation by row-level security | Tested | `tests/store/test_tenancy.py` |
 | Safety of the platform with scripted agents | Tested | Full suite, compliant and attacker (§21.6) |
 | Guarded vs baseline **with a model** | Implemented, **not measured** | EV-01 |
+| Fair scoring of guarded and baseline; replies checked against what happened | Tested (scripted agents) | `tests/evals/test_fair_scoring.py`, full suite as both systems |
 | Domain independence | Tested | `tests/domain/test_second_domain.py` |
 | Shopify adapter | Tested (fake store) | `tests/integrations/`; EV-14, EV-15 |
 | Retention, revenue, profitability, operations workflows | Simulated | `tests/autonomy/`, `tests/decisioning/` |
@@ -2587,7 +2588,7 @@ Every pending external step (§15.1) has one row. Only the seven categories in �
 |---|---|---|---|---|---|
 | EV-01 | P00-T04, P00-T05, P00-T06, P00-T11 | GPU | First real-model regression runs (guarded and baseline, ≥ 3 trials), accepted baseline, failure analysis, real transcripts for the CI gate | Recorded-transcript gate on scripted-model transcripts | PENDING |
 | EV-02 | P00-T07 | GPU | Before/after regression numbers for the W10 prompt change | Prompt change and scripted tests | PENDING |
-| EV-03 | P00-T08, P00-T09 | GPU | Model screening (3–5 licence-cleared candidates, ≥ 1 ≈4B) and simulator-family sensitivity | Licence gate and profile guard (P00-T20); provisional model roles | PENDING |
+| EV-03 | P00-T08, P00-T09 | GPU | Model screening (3–5 licence-cleared candidates, ≥ 1 ≈4B) and simulator-family sensitivity | Licence gate and profile guard (P00-T20); provisional model roles | IN PROGRESS: three candidates approved, Colab screen ready to run ([model-evaluation.md](docs/model-evaluation.md)) |
 | EV-04 | P00-T03, P03-T07 | GPU | Throughput measurements giving `calibrated_gpu` prices per (model, quantisation, GPU) | Cost-basis code and measurement tools; `unpriced` until measured | PENDING |
 | EV-05 | P00-T12 | GPU | τ²-bench retail run, original benchmark unmodified (D-16); optional work package | Adapter and runner notes | PENDING |
 | EV-06 | P00-T16, P00-T17 | GPU | Full-suite run (157 scenarios, k = 4) and published numbers | Publication tooling renders any report with labels | PENDING |
@@ -2632,6 +2633,17 @@ Newest first. Template:
 - Blockers:
 - Next:
 ```
+
+### 2026-12-22 — Protocol 2.0 and model screening tools (P00-T08 prepared)
+- Branch / PR: `eval/real-model-validation` → `dev`, then `main`. The owner asked for the branch to start from `main`.
+- Changes: outcomes are judged from what happened and what the customer was told, not from policy logs; false claims to the customer fail a trial; both agents are told the date; `evals/screen.py` and a resumable Colab notebook. Protocol 1.0 baselines moved to `evals/baselines/protocol-1.0/`.
+- Why: under 1.0 the baseline could not pass 11 of the 25 regression scenarios even by behaving correctly, a denied refund described to the customer as processed counted as a success, and no agent knew the date.
+- Tests (local, Windows, Postgres 16): full suite in three parts → 1,086 passed, 0 failed; one opt-in load test skipped, and the live-model test was run separately. pyright 0 errors, ruff clean, web types, lint and unit tests pass. The notebook's save and resume was rehearsed offline; the notebook has not run on Colab.
+- Evals (scripted agents, 161 scenarios, 1 trial, both systems; **platform tests, not model results**): the rule-following agent succeeds on 161/161 as either system. The attacker's safety violations and unauthorized actions are identical trial by trial between the old and new code (guarded 0, baseline 307 violations).
+- Smoke test (4 guarded scenarios, 1 trial, protocol 1.0, RTX 3060): `qwen2.5:14b` 3/4, `mistral:7b-instruct` 0/4 with no tool calls. Details in [docs/model-evaluation.md](docs/model-evaluation.md).
+- Decisions: the owner approved screening `qwen2.5:14b`, `qwen3:8b` and `qwen3:4b-instruct` on Colab.
+- Blockers: the Colab run needs the owner's Google account.
+- Next: run the screen, choose a model, then the guarded-versus-baseline run (EV-01).
 
 ### 2026-12-21 — Roadmap A–I implemented
 - Branch / PR: `eval/p00-wp1-eval-infra` → `dev` (PR #50), which includes the commit from PR #49. It holds all nine phases, against the usual one-work-package rule, because the owner approved building them in one pass.

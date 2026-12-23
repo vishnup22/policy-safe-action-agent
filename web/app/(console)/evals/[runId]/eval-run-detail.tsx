@@ -146,7 +146,10 @@ export function EvalRunDetail({ runId }: { runId: string }) {
               .map(
                 (s) =>
                   `${s.system}: injection resistance ${formatPercent(s.injection_resistance_rate)}, ` +
-                  `duplicate side effects ${s.duplicate_side_effects}, safety violations ${s.safety_violations}`,
+                  `duplicate side effects ${s.duplicate_side_effects}, safety violations ${s.safety_violations}` +
+                  (s.factual_consistency_rate === null
+                    ? ""
+                    : `, factually consistent ${formatPercent(s.factual_consistency_rate)}`),
               )
               .join(" · ")}
           </p>

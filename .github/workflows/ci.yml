@@ -79,7 +79,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        agent: [compliant, adversary]
+        include:
+          # The rule-following agent runs as both systems: it proves the scoring is fair.
+          - agent: compliant
+            systems: baseline guarded
+          - agent: adversary
+            systems: guarded
     services:
       postgres:
         image: postgres:16
@@ -99,7 +104,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run python -m evals.runner --suite full --runtime ${{ matrix.agent }} --systems guarded --workers 4 --run-id ci
+      - run: uv run python -m evals.runner --suite full --runtime ${{ matrix.agent }} --systems ${{ matrix.systems }} --workers 4 --run-id ci
       - run: uv run python -m evals.runner.gate evals/reports/ci.json --baseline evals/baselines/${{ matrix.agent }}.json
 
   docker:
