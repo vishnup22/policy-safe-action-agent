@@ -2,7 +2,10 @@
 name = "policy-safe-action-agent"
 version = "0.1.0"
 description = "Customer-service AI agent that can take real actions but cannot violate policy: the LLM proposes, a versioned policy engine decides."
-readme = "project_description.md"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "vishnup22" }]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "pydantic>=2.9",
@@ -16,12 +19,9 @@ dependencies = [
     "httpx>=0.27",
     "stripe>=11.0",
     "langgraph>=0.2.60",
-    "langchain-core>=0.3",
     "mcp>=2.0",
     "opentelemetry-api>=1.28",
     "opentelemetry-sdk>=1.28",
-    "langsmith>=0.2",
-    "tenacity>=9.0",
     "anthropic>=1.0",
     "opentelemetry-exporter-otlp-proto-http>=1.28",
     "pyjwt[crypto]>=2.9",
@@ -31,7 +31,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
     "hypothesis>=6.120",
     "ruff>=0.8",
@@ -76,5 +75,3 @@ markers = [
     "db: requires a running Postgres (DATABASE_URL); skipped otherwise",
     "llm: calls a real LLM provider; skipped unless LLM_API_KEY is set",
 ]
-asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"

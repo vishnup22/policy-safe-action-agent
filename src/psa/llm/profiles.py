@@ -1,4 +1,4 @@
-"""Deployment profiles and the open-weight profile guard (PLAN.md D-02, D-03, P00-T20).
+"""Deployment profiles and the open-weight profile guard.
 
 PSA_PROFILE selects the profile. Demo, published-eval, pilot and production profiles accept
 only registered open-weight models whose licence is approved; proprietary providers are
@@ -56,16 +56,16 @@ def enforce_open_weight(
     if provider in PROPRIETARY_PROVIDERS:
         raise ProfileError(
             f"{role}: provider '{provider}' is proprietary; the '{profile}' profile accepts "
-            "open-weight models only (PLAN.md D-03)"
+            "open-weight models only"
         )
     entry = (models or registry()).find(model)
     if entry is None:
         raise ProfileError(
             f"{role}: model '{model}' is not in config/models.yaml; register it with its "
-            f"licence before using it in the '{profile}' profile (PLAN.md D-02)"
+            f"licence before using it in the '{profile}' profile"
         )
     if not entry.approved:
         raise ProfileError(
             f"{role}: model '{model}' ({entry.id}) has licence '{entry.licence}', which needs "
-            "explicit owner approval (owner_approval in config/models.yaml, PLAN.md D-02)"
+            "explicit owner approval (owner_approval in config/models.yaml)"
         )

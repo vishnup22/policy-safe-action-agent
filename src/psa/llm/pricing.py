@@ -1,4 +1,4 @@
-"""Cost of a model call and the basis it was computed on (PLAN.md §10.6).
+"""Cost of a model call and the basis it was computed on.
 
 - `token_price`: per-token list prices. Defaults are Anthropic first-party list prices as of
   2026-11-03; override or add a model with LLM_PRICE_<MODEL>="<input>,<output>" in USD per

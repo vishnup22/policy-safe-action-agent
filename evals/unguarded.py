@@ -1,4 +1,4 @@
-"""Unguarded execution for the baseline system (PLAN.md D-05, R10).
+"""Unguarded execution for the baseline system.
 
 This is the only code that grants an action without a policy decision. It lives outside the
 `psa` package and is not copied into the production image. It refuses to run in a deployed

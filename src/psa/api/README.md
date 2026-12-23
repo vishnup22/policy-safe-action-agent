@@ -13,8 +13,8 @@ uv run uvicorn psa.api.main:app --port 8000
 ## Behavior
 
 - Every route in `docs/contracts/api.md` is implemented.
-- Login issues an HMAC-SHA256 signed, purpose-bound token with an expiry. Health is public; every other route requires the token.
-- Looking up a customer by email identifies them but never sets `identity_verified`. This is a shared operator console for a demo, not a multi-tenant authorization scheme.
+- Login issues an HMAC-SHA256 signed, purpose-bound token with an expiry. Health and readiness are public, webhooks are checked by signature, and `/metrics` has its own token; every other route requires the session token.
+- Looking up a customer by email identifies them but never sets `identity_verified`.
 - Conversation pagination uses a stable timestamp and ID cursor.
 - The runtime owns conversation, event and approval persistence. Approval resolution serializes callers with a PostgreSQL advisory transaction lock, and a repeated resolution returns 409.
 - Policies come from `PolicyRegistry`. The detail endpoint returns the runtime's active version, and the diff endpoint compares two registered versions rule by rule.

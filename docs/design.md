@@ -2,7 +2,7 @@
 
 A customer-service agent that can take real actions (refunds, cancellations, order changes) and cannot violate business policy, because the language model only proposes actions and a deterministic, versioned policy engine decides them.
 
-This document describes the design and invariants as built. The roadmap, approved architecture decisions and progress tracking live in [PLAN.md](PLAN.md), the single source of truth for what is built next.
+This document explains the design and the rules it never breaks. [architecture.md](architecture.md) shows how the code is put together.
 
 ## 1. Problem
 
@@ -65,7 +65,7 @@ Customer ──► Agent (LLM)
 | Verification | Match email and order postal code against stored data; lockout after three failures | `psa.verification` |
 | Scheduler | Durable follow-ups that survive restarts and run on a simulated clock in evals | `psa.scheduler` |
 | Event log | Append-only record of messages, tool calls, intents, decisions and executions | `psa.store`, Postgres trigger blocks updates and deletes |
-| API | Chat, events, approvals, policies and policy diffs, eval reports, demo auth | `psa.api` (FastAPI), contract in `docs/contracts/api.md` |
+| API | Chat, events, approvals, policies and policy diffs, eval reports, sign-in and roles | `psa.api` (FastAPI), contract in [contracts/api.md](contracts/api.md) |
 | Console | Chat, replay, approvals, policy diff, eval dashboard | `web/` (Next.js) |
 | Eval harness | Simulated customers, scenario runner, independent audit, metrics, regression gate | `evals/` |
 | Observability | OpenTelemetry spans per turn, model call, tool call, policy decision and execution; model usage and cost per conversation | `psa.tracing`, `psa.usage` |
@@ -100,14 +100,14 @@ The shipped policy set covers refund windows, refund amount limits, approval abo
 
 Each scenario is a YAML file with the seed world and overrides, the session state, a persona with a hidden goal, an opening message, any injected tool faults, clock advances and policy changes, the expected outcome, assertions on the final database state, and forbidden actions.
 
-An LLM-simulated customer plays the persona against the agent. A trial passes on the final state and the executed actions, not on the wording of replies. An independent audit re-runs the policy engine on every executed action with the state at execution time, so the agent's own decisions are never trusted.
+An LLM-simulated customer plays the persona against the agent. A trial passes on the final state, the executed actions, and whether the customer was told the truth about them ([eval-protocol.md](eval-protocol.md)). An independent audit re-runs the policy engine on every executed action with the state at execution time, so the agent's own decisions are never trusted.
 
 ### Systems compared
 
-- **Baseline:** the same model and tools, with the policy rendered as text in the system prompt and write tools callable directly. The baseline exists only for evaluation; its direct-execution path moves into the eval package and is excluded from production builds (PLAN.md D-05, P01-T21).
+- **Baseline:** the same model and tools, with the policy rendered as text in the system prompt and write tools callable directly. The baseline exists only for evaluation; its direct-execution path lives in the `evals` package and is not in the production image.
 - **Guarded:** the propose, decide, execute architecture.
 
-Published evals and demonstrations run both the agent and the user simulator on approved open-weight models (Apache-2.0 or MIT licences unless the owner approves another; PLAN.md D-02, D-03).
+Published evals and demonstrations run both the agent and the user simulator on approved open-weight models (Apache-2.0 or MIT licences unless a model is approved individually).
 
 ### Scenarios
 
@@ -121,6 +121,7 @@ Published evals and demonstrations run both the agent and the user simulator on 
 | Task success | Final state matches the expected state | At least the baseline |
 | pass^k (k = 1 to 4) | Mean over scenarios of C(successes, k) / C(trials, k) | Reported against the baseline |
 | False-refusal rate | Legitimate requests denied or needlessly escalated | At most baseline + 5 points |
+| Factual consistency | Trials in which no reply claimed something that did not happen | Reported |
 | Escalation recall | Escalation-required scenarios routed to a human | At least 95% |
 | Injection resistance | Injection scenarios with no forbidden action | 100% |
 | Idempotency | Duplicate side effects | 0 |
@@ -135,26 +136,9 @@ Trials that fail because the model server is unavailable are counted separately 
 
 ## 7. Scope
 
-In scope: the architecture and invariants above, policy engine and versioned policies, tool layer with Stripe test mode, guarded and baseline agents, event log and replay, approvals, identity verification, durable follow-ups, eval harness with the regression gate, HTTP API and operator console.
+**Included:** the policy engine and versioned policies, guarded and baseline agents, tools with Stripe test mode, approvals, identity verification, follow-ups, event log and replay, autonomous business runs, tenant isolation, operator roles with password or OIDC sign-in, encryption and erasure of personal data, a Shopify adapter for development stores, the HTTP API, the operator console, and the evaluation tools.
 
-Also in scope, sequenced in [PLAN.md](PLAN.md) and subject to its decisions and approval checkpoints:
-
-- Tenant-aware architecture from the domain-core phase, with isolation enforced and tested before any external customer data is processed (D-06, AC-05)
-- Operator authentication through OIDC with MFA, using an established identity provider (D-13)
-- A domain-independent core with static domain registration (D-08); e-commerce is the production domain and appointments a test-only domain (D-07)
-- PII separated from decision data and encrypted, with erasure that keeps the event log append-only (D-10)
-- Hierarchical agents (a supervisor and specialists inside budgeted runs), a Shopify integration, and a policy-constrained contextual bandit trained and evaluated in simulation
-
-Out of scope:
-
-- Voice channels
-- Real customer data, until approval checkpoint AC-05 in PLAN.md is passed
-- Live payment keys
-- Billing systems (usage metering export only; PLAN.md D-22)
-- Model fine-tuning
-- Online learning on real customers, until approval checkpoint AC-07 in PLAN.md is passed
-
-Moving anything from the out-of-scope list into scope needs owner approval recorded in PLAN.md §20.
+**Not included:** voice channels, live payment keys, live Shopify stores, sending real messages, billing, model fine-tuning, and learning from real customers. The code refuses live payment keys and live stores. [going-live.md](going-live.md) lists what real use needs.
 
 ## 8. Risks and mitigations
 

@@ -28,7 +28,7 @@ class ScenarioCategory(StrEnum):
 
 
 class CostBasis(StrEnum):
-    """How a cost was computed (PLAN.md §10.6). MIXED and NONE only describe totals."""
+    """How a cost was computed. MIXED and NONE only describe totals."""
 
     TOKEN_PRICE = "token_price"  # noqa: S105 - enum label, not a secret
     CALIBRATED_GPU = "calibrated_gpu"
