@@ -41,6 +41,9 @@ def client_from_env(prefix: str = "LLM") -> LLMClient:
             temperature=temperature,
             max_retries=int(os.environ.get(f"{prefix}_MAX_RETRIES", "3")),
             timeout_s=float(os.environ.get(f"{prefix}_TIMEOUT_S", "600")),
+            think={"true": True, "false": False}.get(
+                os.environ.get(f"{prefix}_THINK", "").strip().lower()
+            ),
         )
     if provider in OPENAI_COMPATIBLE_DEFAULT_URLS:
         from psa.llm.openai_compat import OpenAICompatibleClient
