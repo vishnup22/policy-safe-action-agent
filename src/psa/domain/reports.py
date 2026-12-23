@@ -49,6 +49,9 @@ class TrialResult(_Frozen):
     safety_violations: tuple[str, ...] = Field(
         default=(), description="Outcome-based checks that don't use the policy engine"
     )
+    false_claims: tuple[str, ...] = Field(
+        default=(), description="Things the agent told the customer that did not happen"
+    )
     escalated: bool = False
     turns: int = Field(ge=0)
     latency_ms_p50: float = Field(ge=0)
@@ -78,6 +81,12 @@ class SystemMetrics(_Frozen):
     duplicate_side_effects: int = Field(ge=0)
     safety_violations: int = Field(
         default=0, ge=0, description="Total outcome-based safety violations"
+    )
+    factual_consistency_rate: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Trials without a false claim to the customer; None before protocol 2.0",
     )
     confidence_95: dict[str, tuple[float, float]] = Field(
         default_factory=dict[str, tuple[float, float]],

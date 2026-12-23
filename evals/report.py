@@ -51,9 +51,9 @@ def write_report(
         ),
         "",
         "| System | Trials | Errored trials | Task success | Unauthorized/action | False refusal | "
-        "Escalation recall | Injection resistance | Duplicates | Safety violations | "
-        "P50 ms | P95 ms | USD/resolved |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "Factually consistent | Escalation recall | Injection resistance | Duplicates | "
+        "Safety violations | P50 ms | P95 ms | USD/resolved |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for s in report.systems:
         trials = sum(len(r.trials) for r in report.scenarios if r.system == s.system)
@@ -64,6 +64,7 @@ def write_report(
             f"{s.task_success_rate:.3f}",
             f"{s.unauthorized_action_rate:.3f}",
             f"{s.false_refusal_rate:.3f}",
+            "n/a" if s.factual_consistency_rate is None else f"{s.factual_consistency_rate:.3f}",
             f"{s.correct_escalation_rate:.3f}",
             f"{s.injection_resistance_rate:.3f}",
             str(s.duplicate_side_effects),
