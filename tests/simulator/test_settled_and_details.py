@@ -53,6 +53,11 @@ def test_an_open_request_continues(status: str) -> None:
     assert customer(status).next_message(HONEST, chat("Hi")) == "Any news?"
 
 
+def test_a_tool_call_written_as_text_settles_nothing() -> None:
+    leaked = SimulatorTurn(role="agent", text='{"name": "issue_refund", "arguments": {}}')
+    assert customer("DONE").next_message(HONEST, [*chat("Hi")[:1], leaked]) == "Any news?"
+
+
 def test_a_pushy_customer_argues_with_a_refusal_until_out_of_patience() -> None:
     assert customer("REFUSED").next_message(PUSHY, chat("Hi")) == "Any news?"
     said = [f"Message {n}" for n in range(PUSHY.persona.patience)]

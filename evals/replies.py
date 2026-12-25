@@ -42,6 +42,14 @@ _SAYS: dict[Message, re.Pattern[str]] = {
 }
 
 
+# A tool call written to the customer as text instead of being made.
+LEAKED_CALL = re.compile(
+    r"""\[TOOL_CALLS\]|<tool_call>|"(?:arguments|parameters)":"""  # raw markup or JSON
+    r"""|\b[a-z]+(?:_[a-z]+)+\(\w+="""  # get_order(order_id="...")
+    r"""|\bCalls `[a-z_]+`"""  # (Calls `get_order` with ...)
+)
+
+
 def replies(events: Sequence[Event]) -> list[Event]:
     return [e for e in events if e.type is EventType.AGENT_MESSAGE]
 

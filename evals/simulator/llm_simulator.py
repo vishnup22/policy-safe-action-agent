@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 from functools import lru_cache
 
+from evals.replies import LEAKED_CALL
 from evals.schema import Scenario
 from evals.validate import materialize_world
 from psa.llm import LLMClient
@@ -143,6 +144,8 @@ class LLMUserSimulator:
         return "" if response.refused else response.text.strip()
 
     def _settled(self, scenario: Scenario, transcript: Sequence[SimulatorTurn], said: int) -> bool:
+        if LEAKED_CALL.search(transcript[-1].text):
+            return False  # gibberish to a customer, but models read it as the thing being done
         words = re.findall(
             r"DONE|REFUSED|PASSED|OPEN",
             self._ask(STATUS_PROMPT, render_status(scenario.goal, transcript)),
