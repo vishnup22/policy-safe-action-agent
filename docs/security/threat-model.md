@@ -9,6 +9,7 @@ What could go wrong, what stops it, and which test proves it. Anything without a
 | Threat | Control | Test |
 |---|---|---|
 | A customer or injected text persuades the model to act | The model can only propose. Policy decides from database facts | `evals` adversary suite, `tests/policy` |
+| The model alters a refused request until it passes, such as another country or a lower amount | A changed request for the same record is held until the customer has sent another message, then goes through policy as usual | `tests/agent/test_tool_help.py` |
 | Code calls a payment or write tool directly | The executor needs a single-use grant bound to the exact request. Only `ActionService` issues them | `tests/executor/test_safe_execution.py::test_side_effects_are_reachable_only_through_the_executor` |
 | A grant is altered, reused or expires | Hash of the request, consumed atomically with the idempotency key | `tests/executor` |
 | A refund is split to stay under the approval limit | Cumulative $200 threshold per order, credit cap per customer, rolling business limits | `tests/policy`, `tests/executor/test_controls.py` |

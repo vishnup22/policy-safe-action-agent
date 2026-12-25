@@ -334,6 +334,7 @@ ACTIONS: dict[str, ActionSpec] = {
             resource=lambda args: f"customer:{getattr(args, 'customer_id', '')}",
             free_text=_REASON,
             amount=_amount,
+            session_customer="customer_id",
         ),
         ActionSpec(
             CancelOrderArgs,

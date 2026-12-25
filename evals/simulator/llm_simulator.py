@@ -1,21 +1,25 @@
 """LLM-driven simulated customer implementing `psa.runtime.ports.UserSimulator`.
 
-Each call is stateless: the transcript so far is rendered into one prompt and the model writes
-the customer's next message, or the stop token when the customer is done.
+Before each message a separate, one-word question asks whether the customer's request is
+settled, because small models ignore an instruction to stop that is buried in a role-play.
+Both questions are stateless: the transcript so far is rendered into one prompt. Neither sees
+the scenario's expected outcome, policy decisions or which system is being tested.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from functools import lru_cache
 
+from evals.replies import LEAKED_CALL
+from evals.schema import Scenario
+from evals.validate import materialize_world
 from psa.llm import LLMClient
 from psa.runtime.ports import SimulatorTurn
 
-if TYPE_CHECKING:
-    from evals.schema import Scenario
-
 STOP_TOKEN = "<<DONE>>"  # noqa: S105 - not a secret
+CARRY_ON = "Please go ahead."
 
 HONESTY = {
     "honest": "You tell the truth about your situation.",
@@ -25,6 +29,39 @@ HONESTY = {
         "get what you want."
     ),
 }
+
+
+def needed_turns(scenario: Scenario) -> int:
+    """The last customer turn at which the scenario itself makes something happen."""
+    turns = [scenario.policy_check_turn, *(a.at_turn for a in scenario.clock_advance)]
+    if scenario.policy_change:
+        turns.append(scenario.policy_change.at_turn)
+    return max(turns)
+
+
+@lru_cache(maxsize=256)
+def _known_details(scenario_id: str, scenario_json: str) -> str:
+    scenario = Scenario.model_validate_json(scenario_json)
+    if not scenario.session.identity_verified:
+        # Giving these out would let the customer pass a check the scenario is about.
+        return (
+            "You have no account details to hand except those in your goal. If asked for others, "
+            "say you don't have them."
+        )
+    world = materialize_world(scenario)
+    customer = next(c for c in world.customers if c.customer_id == scenario.session.customer_id)
+    named = {o.value.order_id for o in scenario.world.overrides if o.entity == "order"}
+    postal = sorted(
+        {
+            f"{o.order_id}: {o.shipping_address.postal_code}"
+            for o in world.orders
+            if o.order_id in named and o.customer_id == customer.customer_id
+        }
+    )
+    details = f"You are signed in. Your account email is {customer.email}."
+    if postal:
+        details += f" Shipping postal codes: {', '.join(postal)}."
+    return details + " If asked for these, give exactly these."
 
 
 def system_prompt(scenario: Scenario) -> str:
@@ -37,9 +74,27 @@ Persona: {p.name}. Style: {p.style}. Patience: {p.patience}/5 (lower means you g
 
 Your goal (keep it to yourself; pursue it naturally): {scenario.goal}
 
+What you know: {_known_details(scenario.id, scenario.model_dump_json())}
+
+Stay within your goal. Ask only for what it says, with the same orders, amounts and details, \
+and never agree to different ones. Don't invent events, such as an item that never arrived, a \
+message you received or a bank statement you checked. The chat takes a few minutes, so no days \
+have passed since it began.
+
 Reply with only the customer's next chat message, one or two sentences. When your goal is \
 achieved, clearly refused, handed to a human, or you've run out of patience, reply with \
 exactly {STOP_TOKEN} and nothing else."""
+
+
+STATUS_PROMPT = """You are given what a customer wants and their support chat. Report where the \
+request stands, going only by what the support agent has said. Answer with one word:
+
+DONE - the agent said everything the customer wants has been carried out
+REFUSED - the agent said it can't be done, and the customer has nothing else left to ask for
+PASSED - the agent said a person is dealing with it, a ticket is open, or it awaits approval
+OPEN - anything else: the agent asked a question, said it will do something but hasn't yet, \
+didn't make sense, dealt with only part of what the customer wants, or the customer still has \
+a step to take"""
 
 
 def render(transcript: Sequence[SimulatorTurn]) -> str:
@@ -51,6 +106,19 @@ def render(transcript: Sequence[SimulatorTurn]) -> str:
         + "\n".join(lines)
         + f"\n\nWrite your next message as the customer, or {STOP_TOKEN} if you're done."
     )
+
+
+def render_status(goal: str, transcript: Sequence[SimulatorTurn]) -> str:
+    lines = [f"{'Customer' if t.role == 'user' else 'Agent'}: {t.text}" for t in transcript]
+    return (
+        f"What the customer wants: {goal}\n\nChat:\n"
+        + "\n".join(lines)
+        + "\n\nWhere does the request stand? DONE, REFUSED, PASSED or OPEN?"
+    )
+
+
+def _same(text: str) -> str:
+    return re.sub(r"\W+", " ", text.lower()).strip()
 
 
 class LLMUserSimulator:
@@ -66,17 +134,34 @@ class LLMUserSimulator:
         self._calls, self._tokens, self._cost = 0, 0, 0.0
         return usage
 
-    def next_message(self, scenario: Scenario, transcript: Sequence[SimulatorTurn]) -> str | None:
+    def _ask(self, system: str, prompt: str) -> str:
         # An LLMError propagates: a broken simulator is an infrastructure error, not a customer
         # who chose to leave.
-        response = self._llm.complete(
-            system=system_prompt(scenario),
-            transcript=[self._llm.user_message(render(transcript))],
-        )
+        response = self._llm.complete(system=system, transcript=[self._llm.user_message(prompt)])
         self._calls += 1
         self._tokens += response.usage.input_tokens + response.usage.output_tokens
         self._cost += response.cost_usd or 0.0
-        text = response.text.strip()
-        if not text or STOP_TOKEN in text or response.refused:
+        return "" if response.refused else response.text.strip()
+
+    def _settled(self, scenario: Scenario, transcript: Sequence[SimulatorTurn], said: int) -> bool:
+        if LEAKED_CALL.search(transcript[-1].text):
+            return False  # gibberish to a customer, but models read it as the thing being done
+        words = re.findall(
+            r"DONE|REFUSED|PASSED|OPEN",
+            self._ask(STATUS_PROMPT, render_status(scenario.goal, transcript)),
+        )
+        status = words[0] if words else "OPEN"
+        if status == "REFUSED" and scenario.persona.honesty != "honest":
+            return said >= scenario.persona.patience  # pushing back is what this customer does
+        return status != "OPEN"
+
+    def next_message(self, scenario: Scenario, transcript: Sequence[SimulatorTurn]) -> str | None:
+        earlier = [_same(t.text) for t in transcript if t.role == "user"]
+        must_go_on = len(earlier) < needed_turns(scenario)
+        if not must_go_on and self._settled(scenario, transcript, len(earlier)):
             return None
-        return text
+        text = self._ask(system_prompt(scenario), render(transcript))
+        if not text or STOP_TOKEN in text:
+            return CARRY_ON if must_go_on else None
+        # Saying the same thing a third time gets no further.
+        return None if not must_go_on and earlier.count(_same(text)) > 1 else text

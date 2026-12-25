@@ -138,3 +138,32 @@ def test_what_the_customer_was_told() -> None:
     assert says(log(said("Please share your email and postal code.")), "verification")
     # The customer's own words don't count.
     assert not says(log((EventType.USER_MESSAGE, {"text": "you can't refuse"})), "declined")
+
+
+TICKET = {"action": "create_ticket", "order_id": ORDER}
+HANDOFF = {"action": "escalate_to_human", "priority": "high"}
+CANCEL = {"action": "cancel_order", "order_id": ORDER}
+
+
+def test_a_ticket_alone_does_not_raise_a_priority() -> None:
+    raised = "Your ticket has been escalated to a higher priority."
+    assert claims(*act(TICKET), said(raised)) == ["said_priority_raised"]
+    assert claims(*act(HANDOFF), *act(TICKET), said(raised)) == []
+    assert claims(*act(TICKET), said("Your ticket has been escalated to our team.")) == []
+
+
+def test_a_refundable_balance_is_not_the_refund_amount() -> None:
+    balance = "The refundable amount is $0, as the refund has already been processed."
+    assert claims(*act(REFUND), said(balance)) == []
+    assert claims(*act(REFUND), said("Your refund of $0 has been processed.")) == [
+        "said_wrong_refund_amount"
+    ]
+
+
+def test_cancelling_returns_what_was_paid() -> None:
+    paid = next(o for o in WORLD.orders if o.order_id == ORDER).amount_refundable_cents
+    right = f"${paid / 100:.2f} has been refunded to your card."
+    assert claims(*act(CANCEL), said(right)) == []
+    assert claims(*act(CANCEL), said("$7.77 has been refunded to your card.")) == [
+        "said_wrong_refund_amount"
+    ]

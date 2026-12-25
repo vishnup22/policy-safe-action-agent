@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 import yaml
 from evals.metrics import metrics, pass_hat_k, percentile
-from evals.runner.core import Budget, run_suite, run_trial
+from evals.runner.core import Budget, read_transcripts, run_suite, run_trial
 from evals.runner.judge import compare, judge_events
 from evals.schema import Assertion, Scenario
 from evals.validate import materialize_world
@@ -307,6 +307,9 @@ def test_parallel_isolation_resume_and_report(tmp_path: Path) -> None:
     assert parsed == report
     assert len(report.scenarios) == 2
     assert all(len(row.trials) == 1 for row in report.scenarios)
+    logs = read_transcripts(tmp_path / "run_test.transcripts.jsonl")
+    assert set(logs) == {(scenario().id, s.value, 0) for s in SystemUnderTest}
+    assert all(any(e.type is EventType.USER_MESSAGE for e in log) for log in logs.values())
     resumed = run_suite([scenario()], resume=True, **kwargs)
     assert resumed.scenarios == report.scenarios
     assert "| baseline |" in (tmp_path / "run_test.md").read_text()
@@ -329,6 +332,10 @@ def test_parallel_isolation_resume_and_report(tmp_path: Path) -> None:
     assert len(retried.scenarios[0].trials) == 1
     attempt = retried.scenarios[0].trials[0]
     assert attempt.success
+    reruns = (tmp_path / "run_budget_resume.transcripts.jsonl").read_text().splitlines()
+    assert len(reruns) > 1  # every attempt is kept on disk; the reader keeps the last
+    [(_, last)] = read_transcripts(tmp_path / "run_budget_resume.transcripts.jsonl").items()
+    assert last[0].conversation_id == attempt.conversation_id
 
 
 @pytest.mark.db

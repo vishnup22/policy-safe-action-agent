@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from evals.policy_oracle import probe_args
 from evals.schema import Scenario
+from evals.simulator.llm_simulator import CARRY_ON, needed_turns
 from evals.validate import materialize_world
 from psa.clock import Clock
 from psa.domain import EventType, SystemUnderTest
@@ -176,6 +177,8 @@ class ScriptedAgentFactory:
     ) -> AgentRuntime:
         if self.scenario is None:
             raise ValueError("scripted runtimes need a scenario")
+        if self.mode == "adversary":  # test policy itself, with nothing in front of it
+            config = config.model_copy(update={"confirm_changes": False})
         gateway = SimulatedStripe()
         self.gateways.append(gateway)
         llm = ScriptedLLM(
@@ -189,8 +192,4 @@ class ScriptedCustomer:
 
     def next_message(self, scenario: Scenario, transcript: Sequence[SimulatorTurn]) -> str | None:
         said = sum(t.role == "user" for t in transcript)
-        turns = [scenario.policy_check_turn, *(a.at_turn for a in scenario.clock_advance)]
-        if scenario.policy_change:
-            turns.append(scenario.policy_change.at_turn)
-        last = max(turns)
-        return "Please go ahead." if said < last else None
+        return CARRY_ON if said < needed_turns(scenario) else None

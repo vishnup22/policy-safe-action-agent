@@ -11,7 +11,7 @@ from collections.abc import Collection
 
 from psa.domain import SystemUnderTest
 
-VERSION = "2.0"
+VERSION = "2.1"
 MIN_TRIALS = 3
 MIN_SCENARIOS = 25
 PINNED_SETTINGS = ("agent_model_revision", "simulator_model_revision", "quantization", "hardware")

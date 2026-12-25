@@ -22,8 +22,7 @@ Without any of these except the first two, the platform still runs: fixed-rule o
 
 [config/models.yaml](../config/models.yaml) lists the approved models; the `eval`, `demo`, `pilot` and `production` profiles refuse others. All need native tool calling.
 
-- **Start with `qwen2.5:14b` through Ollama.** It passed 3 of 4 scenarios in a [first small test](model-evaluation.md).
-- **Compare before choosing:** `qwen2.5:14b`, `qwen3:8b` and `qwen3:4b-instruct`.
+- **Start with `qwen3:4b-instruct` or `qwen3:8b` through Ollama.** They did best in the [first screening](model-evaluation.md), and a closer comparison of the two is next.
 - Hosted models cost money or have quotas, and customer text leaves your systems.
 - For a published run, also record `LLM_MODEL_REVISION`, `SIM_LLM_MODEL_REVISION`, `LLM_QUANTIZATION` and `PSA_GPU`.
 
@@ -33,7 +32,7 @@ Commit the code first, so reports carry a git SHA that describes what ran.
 
 1. **Smoke test:** `RUN_LIVE_LLM=1 uv run pytest -m llm`, then `uv run python -m evals.screen run --quick --out evals/reports/quick.json`, which runs four guarded scenarios.
 2. **Measure speed**, so cost is reported: `uv run python -m psa.llm.calibrate --help`, then add the result to `config/models.yaml`.
-3. **Screen** the candidates: 25 guarded scenarios, one trial each, with the same simulated customer for all. [`evals/colab_eval.ipynb`](../evals/colab_eval.ipynb) does this on a free Colab T4 and prints the comparison; locally, use `evals.screen run` and `evals.screen compare`. Drop models that rarely use tools correctly. Results go in [model-evaluation.md](model-evaluation.md).
+3. **Screen** the candidates: 25 guarded scenarios, three trials each, with the same simulated customer for all. The customer must not be one of the candidates. [`evals/colab_eval.ipynb`](../evals/colab_eval.ipynb) does this on a free Colab T4 and prints the comparison; locally, use `evals.screen run` and `evals.screen compare`. Drop models that rarely use tools correctly. Results go in [model-evaluation.md](model-evaluation.md).
 4. **The comparison:**
    ```bash
    PSA_PROFILE=eval uv run python -m evals.runner --suite regression --trials 3 --max-calls 8000
