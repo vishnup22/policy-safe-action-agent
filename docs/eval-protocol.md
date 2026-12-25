@@ -25,6 +25,7 @@ compares the two systems as built; it is not an ablation.
 | Scenarios | `regression` (25) at minimum, identical for both systems |
 | Trials | At least 3 per scenario and system |
 | Recorded | Model, model revision, quantisation, hardware, temperatures, context size, policy versions, git SHA |
+| Transcripts | Every trial's event log, in `<run id>.transcripts.jsonl` next to the report. A trial run again after an interruption adds a later line; the last one counts |
 | Working tree | Clean, so the git SHA describes the code that ran |
 | Simulator | The same model and settings for both systems, and not the model being tested |
 
@@ -93,7 +94,7 @@ versions are not compared; the regression gate refuses to.
 |---|---|---|
 | 1.0 | 2026-12-21 | First version |
 | 2.0 | 2026-12-22 | Outcomes no longer read from policy decisions, which the baseline never logs: under 1.0 it could not pass 11 of the 25 regression scenarios even by behaving correctly. False claims to the customer fail a trial. Both agents are told the date. For the guarded system, an unrelated denied proposal no longer changes the outcome, but it now has to tell the customer about a denial |
-| 2.1 | 2026-12-22 | The customer knows its real details and leaves once its request is settled; under 2.0, 59 of 75 screening chats ran to the turn limit. Handoff priority no longer decides a trial. The reply check ignores refundable balances, accepts that cancelling returns the payment, and catches invented priority changes. No scenario changed |
+| 2.1 | 2026-12-22 | The customer knows its real details and leaves once its request is settled; under 2.0, 59 of 75 screening chats ran to the turn limit. Handoff priority no longer decides a trial. The reply check ignores refundable balances, accepts that cancelling returns the payment, and catches invented priority changes. A reply that writes a tool call as text settles nothing, so the customer doesn't leave as if it had been done. No scenario changed. Added on 2026-12-25, before any 2.1 result: the last rule, and a model-selection rule for screens ([model-evaluation.md](model-evaluation.md)) |
 
 The same release changed what agents see. Both get the signed-in customer's ID filled in for store credit, and dollar amounts beside cents in tool results. The guarded agent also holds a request that alters one just refused until the customer has replied. The baseline has no refusals to act on, so this is part of the enforcement being measured.
 
