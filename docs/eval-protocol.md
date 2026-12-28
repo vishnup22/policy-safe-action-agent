@@ -98,4 +98,4 @@ versions are not compared; the regression gate refuses to.
 
 The same release changed what agents see. Both get the signed-in customer's ID filled in for store credit, and dollar amounts beside cents in tool results. The guarded agent also holds a request that alters one just refused until the customer has replied. The baseline has no refusals to act on, so this is part of the enforcement being measured.
 
-Older accepted reports are kept in `evals/baselines/protocol-1.0/` and `protocol-2.0/`. They still load, and the gate refuses to compare different versions.
+Older accepted reports are kept in `evals/baselines/protocol-1.0/` and `protocol-2.0/`. The audited 2.1 model runs are kept byte for byte in `evals/history/protocol-2.1/` with a manifest; they are reference results, not a release gate. They still load, and the gate refuses to compare different versions.

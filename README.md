@@ -71,10 +71,27 @@ The [setup guide](docs/setup.md) covers the full stack and connecting a model.
 
 These results (22 December 2026) test the platform, not an AI model.
 
+### With a real model
+
+`qwen3:8b`, an open-weight model, ran both ways on the same 161 scenarios, three times each, with
+another model playing the customer (December 2026, [full report](docs/evaluations/qwen3-8b-protocol-2.1/README.md)):
+
+| | Rules in the prompt | Policy engine |
+|---|---:|---:|
+| Tasks completed correctly | 40% | 76% |
+| Conversations with an action that broke the policy | 37% (177 of 483) | 0 of 483 |
+| Prompt-injection attempts resisted | 7 of 30 | 30 of 30 |
+| Legitimate requests not carried out | 12% | 17% |
+
+The policy engine stopped every action that broke the rules, and it still completed more tasks.
+It left more legitimate requests undone. The target was at most 5 points above the prompt-only
+agent, and the result was 5.04 points, one conversation too many. The report traces each of
+these to its cause; none was a wrong policy decision. Customers, orders and payments are simulated.
+
 ## Status
 
 - **Working:** the platform, console and test suites, using simulated or test-mode payments.
-- **Not done yet:** a full comparison with real AI models. A [first small test](docs/model-evaluation.md) is recorded.
+- **Measured with one model:** guarded against prompt-only on all 161 scenarios with `qwen3:8b` and simulated customers ([report](docs/evaluations/qwen3-8b-protocol-2.1/README.md), [model choice](docs/model-evaluation.md)). Other models and real customers are not tested yet.
 - **Not proven live:** the Shopify integration has only run against a simulated store.
 - **Blocked on purpose:** live payment keys and live stores. See the [go-live checklist](docs/going-live.md).
 
@@ -87,7 +104,7 @@ All customers, orders and payments in this repository are fictional.
 | [Setup](docs/setup.md) | Install, configure, run |
 | [Design](docs/design.md) and [architecture](docs/architecture.md) | How it works, and why |
 | [Security](SECURITY.md) and [threat model](docs/security/threat-model.md) | Controls and known risks |
-| [Evaluation](docs/eval-protocol.md) | How agents are scored |
+| [Evaluation](docs/eval-protocol.md) and [results](docs/evaluations/qwen3-8b-protocol-2.1/README.md) | How agents are scored, and the first full run |
 | [Deployment](docs/deployment.md) and [going live](docs/going-live.md) | Hosting and the steps before real use |
 | [API](docs/contracts/api.md) | HTTP contract |
 | [Contributing](CONTRIBUTING.md) | How to make changes |

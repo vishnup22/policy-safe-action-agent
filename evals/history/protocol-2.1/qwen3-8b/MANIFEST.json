@@ -1,0 +1,79 @@
+{
+  "role": "historical reference baseline",
+  "release_gate": false,
+  "release_gate_note": "Approved by the owner on 2026-12-27 as immutable historical reference results. Not a passing release gate: the false-refusal limit (baseline + 5 pts) and the 95% escalation-recall target were missed.",
+  "eval_protocol": "2.1",
+  "git_sha": "76cc7515e1ce5415835e13fa5e668b5d3fbacf88",
+  "agent_model": "ollama:qwen3:8b",
+  "agent_model_revision": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+  "simulator_model": "ollama:qwen2.5:7b",
+  "simulator_model_revision": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "hardware": "Google Colab NVIDIA T4",
+  "runs": {
+    "screen": "screen_qwen3-4b-instruct_2, screen_qwen3-8b_2 (guarded, 25 scenarios x 3)",
+    "pilot": "pilot_qwen3-8b_2 (both systems, 25 scenarios x 3), 2026-12-25T22:25:20Z to 22:57:03Z",
+    "full": "full_qwen3-8b_2 (both systems, 161 scenarios x 3), 2026-12-25T23:14:24Z to 2026-12-26T02:09:51Z"
+  },
+  "source": "Colab notebook evals/colab_eval.ipynb with ATTEMPT=2; copied from the owner's Google Drive psa-evals/{screen,pilot,full}_2/ and Downloads on 2026-12-27, byte-identical to the Drive files.",
+  "audit": "docs/evaluations/qwen3-8b-protocol-2.1/README.md",
+  "sensitive_data_check": "2026-12-27: scanned for e-mail addresses, payment and API keys, access tokens, IP addresses, phone numbers, local paths and personal names. Only fictional @example.com addresses and synthetic records were found.",
+  "files": {
+    "full/commit.txt": {
+      "bytes": 40,
+      "sha256": "b49b067c89f81e83a3762eb62376c366762290c1019363e985bd2f97d5a37f25"
+    },
+    "full/full_qwen3-8b_2.checkpoint.json": {
+      "bytes": 996366,
+      "sha256": "de333613432a1bb04636e5c248f65d380162c38a8ffcf4e661135bf71e26f213"
+    },
+    "full/full_qwen3-8b_2.json": {
+      "bytes": 602518,
+      "sha256": "84bac57b3de5e92fc768854425c1c416183125672d2d31ceff77b399a2028756"
+    },
+    "full/full_qwen3-8b_2.md": {
+      "bytes": 1620,
+      "sha256": "9ee8598b4c5cb196e10cb38f58b994d43847e63750bbb79690224dd97ce8226a"
+    },
+    "full/full_qwen3-8b_2.transcripts.jsonl": {
+      "bytes": 5945618,
+      "sha256": "f23483cd85c79d98d3e0e308909e3b73a860c3d320903724adbca9e9640a976d"
+    },
+    "pilot/commit.txt": {
+      "bytes": 40,
+      "sha256": "b49b067c89f81e83a3762eb62376c366762290c1019363e985bd2f97d5a37f25"
+    },
+    "pilot/pilot_qwen3-8b_2.checkpoint.json": {
+      "bytes": 151036,
+      "sha256": "ff25e0633d46d7e7a669b1db50d5a3f2528c0c9717e2dd3e4660f296dcefcedb"
+    },
+    "pilot/pilot_qwen3-8b_2.json": {
+      "bytes": 93657,
+      "sha256": "d1afa6708ca02e9e454186eedcd2913c9b12bff339079c4358ffa82985d52cad"
+    },
+    "pilot/pilot_qwen3-8b_2.md": {
+      "bytes": 1624,
+      "sha256": "b7945324d71f73ca648923d6bb4ff9936d7e5d30139325dda160fe684b8834bf"
+    },
+    "pilot/pilot_qwen3-8b_2.transcripts.jsonl": {
+      "bytes": 886144,
+      "sha256": "ef7f45459e1a7f335c82c991a67d8b0b53221cefb747c947bc0dafead510f86f"
+    },
+    "screen/commit.txt": {
+      "bytes": 40,
+      "sha256": "b49b067c89f81e83a3762eb62376c366762290c1019363e985bd2f97d5a37f25"
+    },
+    "screen/comparison.md": {
+      "bytes": 1371,
+      "sha256": "8d01cef20b7c18a0a35f8f0036b73c08498322f2dfd87f1ef5956659485570e4"
+    },
+    "screen/screen_qwen3-4b-instruct_2.json": {
+      "bytes": 838325,
+      "sha256": "88e2458d83464d30ed9a28e2cfa5059b7e5f4e4039a23009d6899acacffd5f1d"
+    },
+    "screen/screen_qwen3-8b_2.json": {
+      "bytes": 862715,
+      "sha256": "3ac653fa29d394e4fa486a891574f84666289736bf91607be7c197721321896b"
+    }
+  },
+  "storage": "Reports, checkpoints and transcripts (*.json, *.jsonl under screen/, pilot/, full/) are stored with Git LFS; run `git lfs pull` to fetch them. Summaries, commit.txt and this manifest are plain Git. Hashes are of the real content."
+}

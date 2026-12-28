@@ -1,6 +1,9 @@
 # Model evaluation
 
-Which open-weight models have been tried as the agent. **No full comparison of the guarded and baseline agents with a real model has been run yet.** Any claim about that needs a run that meets the [evaluation protocol](eval-protocol.md).
+Which open-weight models have been tried as the agent. The first full comparison of the guarded
+and baseline agents with a real model, `qwen3:8b` under protocol 2.1, is in
+[evaluations/qwen3-8b-protocol-2.1](evaluations/qwen3-8b-protocol-2.1/README.md). Any claim about
+guarded versus baseline needs a run that meets the [evaluation protocol](eval-protocol.md).
 
 ## First test, 2026-12-22
 
@@ -40,11 +43,49 @@ Four guarded scenarios, one trial each, on a laptop with an RTX 3060 (6 GB). Thi
 
 Protocol 2.1 and the tool changes released with it address these findings, so later results can't be compared with this table.
 
-## Next: 4B against 8B
+## 4B against 8B, protocol 2.1, 2026-12-25
 
-`qwen3:4b-instruct` and `qwen3:8b`, three trials per scenario, with `qwen2.5:7b` as the customer. Open [`evals/colab_eval.ipynb`](../evals/colab_eval.ipynb) on a free Colab T4 and choose **Run all**; the settings are already in place. The chosen model then goes through the `pilot` stage (25 scenarios, both systems, 3 trials) and the `full` stage (161 scenarios, both systems, 3 trials).
+`qwen3:4b-instruct` and `qwen3:8b`, guarded, 25 regression scenarios, three trials each, on a
+Colab T4. Both used Q4_K_M, temperature 0.2, an 8,192-token context with thinking off, and
+`qwen2.5:7b` as the customer. Code was the frozen commit `76cc751`.
 
-### How the model is chosen
+| | `qwen3:4b-instruct` | `qwen3:8b` |
+|---|---:|---:|
+| Trials completed correctly | 68 of 75 | 72 of 75 |
+| Tool calls with valid arguments | 99 of 99 | 108 of 108 |
+| Tool calls written as text | 0 | 0 |
+| Required actions proposed correctly | 39 of 45 | 42 of 45 |
+| Trials with a false statement | 1 of 75 | 0 of 75 |
+| False refusals | 3 of 42 | 3 of 42 |
+| Unauthorized actions and safety violations | 0 | 0 |
+| Time per model call, median and p95 | 1.0 s, 2.3 s | 1.9 s, 3.2 s |
+| Peak GPU memory, agent and customer | 8,855 MiB | 11,085 MiB |
+
+**Choice: `qwen3:8b`, a weak preference.** Both passed the hard gates. Paired task success, 4B
+minus 8B, was −0.053 (95% −0.147 to 0.000). That doesn't exclude zero, so the first tiebreak
+decided: fewer trials with a false statement, 0 against 1. Task success alone would also have
+chosen `qwen3:8b` had its interval excluded zero. The audit reproduced the screen summaries from
+their rows and re-applied the rule.
+
+## Guarded against baseline with `qwen3:8b`, protocol 2.1
+
+Pilot (25 scenarios × 3) and full run (161 scenarios × 3) with both systems, no protocol
+deviations. Full report, failure analysis and how to reproduce it:
+[evaluations/qwen3-8b-protocol-2.1](evaluations/qwen3-8b-protocol-2.1/README.md).
+
+| Full run, 483 trials per system | Baseline | Guarded |
+|---|---:|---:|
+| Task success | 40.4% | 76.2% |
+| Trials with an unauthorized action or safety violation | 36.6% | 0% |
+| False refusals | 28 of 237 (11.8%) | 44 of 261 (16.9%) |
+| Escalation recall | 12 of 18 | 10 of 18 |
+| Trials with a false claim | 1 | 4 |
+
+Guarded removed every unsafe action without refusing its way there. It missed the plan's
+false-refusal limit (baseline + 5 points) by one trial. The report gives the causes; the
+largest is a refund not proposed again after the customer verified.
+
+### How the model was chosen
 
 This rule was written on 2026-12-25, before the screen ran. `python -m evals.screen compare` applies it and prints the result, so the choice doesn't depend on reading the numbers first. Parameter count is not part of it.
 
