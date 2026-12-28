@@ -95,3 +95,22 @@ This rule was written on 2026-12-25, before the screen ran. `python -m evals.scr
 4. **Otherwise, the first of these that differs** decides, and the choice is reported as a weak preference: fewer trials with a false statement, fewer false refusals, more required actions proposed correctly, fewer tool calls written as text, a faster median model call, less peak GPU memory.
 
 Changing this rule after the screen has run needs a dated entry here that says why.
+
+## Regression pilot after the reliability fixes, 2026-12-28
+
+The same model and settings on commit `0afba59`: 25 regression scenarios × 3 trials × 2 systems,
+150 trials, protocol 2.1. Report:
+[evaluations/qwen3-8b-regression-pilot](evaluations/qwen3-8b-regression-pilot/README.md).
+
+| Regression pilot, 75 trials per system | Baseline | Guarded |
+|---|---:|---:|
+| Task success | 52 / 75 | 69 / 75 |
+| Trials with an unauthorized action or safety violation | 15 / 75 | 0 / 75 |
+| False refusals | 0 / 42 | 0 / 42 |
+| Escalation recall | 6 / 6 | 6 / 6 |
+| Trials with a false claim | 3 | 0 |
+
+The baseline gained 16 points over the historical pilot. Guarded did not improve: 69/75 against
+70/75. Two of the new fixes caused five failures on addresses, which are documented in the
+report. This is a pilot on 25 of the 161 scenarios. The full 966-trial regression run, the
+generalization run and protocol 2.2 were not run.

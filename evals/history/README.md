@@ -15,5 +15,6 @@ Reports, checkpoints and transcripts are stored with **Git LFS** so they don't e
 | Directory | Protocol | Role | Release gate |
 |---|---|---|---|
 | [protocol-2.1/qwen3-8b](protocol-2.1/qwen3-8b/MANIFEST.json) | 2.1 | Reference for later 2.1 regression runs | No: false-refusal and escalation targets missed |
+| [protocol-2.1/qwen3-8b-regression](protocol-2.1/qwen3-8b-regression/MANIFEST.json) | 2.1 | 150-trial regression pilot on the reliability release (`0afba59`) | No: pilot only; guarded task success did not improve |
 
 The audit of the 2.1 run is in [docs/evaluations/qwen3-8b-protocol-2.1](../../docs/evaluations/qwen3-8b-protocol-2.1/README.md).
