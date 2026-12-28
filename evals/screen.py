@@ -28,6 +28,7 @@ from typing import Any
 
 import yaml
 
+from evals import benchmark
 from evals.metrics import percentile
 from evals.protocol import VERSION, run_settings
 from evals.replies import LEAKED_CALL
@@ -38,7 +39,6 @@ from evals.runner.database import trial_database
 from evals.runner.judge import business_args
 from evals.schema import Scenario
 from evals.stats import Interval, cluster_bootstrap, paired_difference, wilson
-from evals.validate import validate_paths
 from psa.domain import Event, EventType, SystemUnderTest
 from psa.policy import PolicyRegistry
 from psa.store import EventLog, database_url
@@ -415,7 +415,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]  # Windows consoles
         print(comparison([json.loads(p.read_text(encoding="utf-8")) for p in args.reports]))
         return
-    known = {s.id: s for s in validate_paths(Path("evals/scenarios"))[0]}
+    known = {s.id: s for s in benchmark.load()[0]}
     suite = yaml.safe_load(Path("evals/suites/regression.yaml").read_text())["scenarios"]
     chosen = [known[i] for i in (QUICK if args.quick else suite)]
     screen(chosen, SystemUnderTest(args.system), args.out, args.max_calls, args.trials)

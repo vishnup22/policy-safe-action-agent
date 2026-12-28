@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 from functools import lru_cache
 
+from evals import protocol
 from evals.replies import LEAKED_CALL
 from evals.schema import Scenario
 from evals.validate import materialize_world
@@ -117,6 +118,40 @@ def render_status(goal: str, transcript: Sequence[SimulatorTurn]) -> str:
     )
 
 
+# --- protocol 2.2 -------------------------------------------------------------------------
+# Under 2.1 none of this runs, so 2.1 results stay reproducible.
+
+_LABEL = re.compile(r"^\s*(?:(?:you\s*\(customer\)|customer|you)\s*:\s*)+", re.I)
+_OTHER_SPEAKER = re.compile(r"\s*\b(?:support agent|agent|assistant)\s*:.*$", re.I | re.S)
+_CONDITIONAL_HANDOFF = re.compile(
+    r"\bif\b.{0,80}\b(?:human|person|someone|team member|representative)\b"
+    r"|\b(?:human|person|someone|team member|representative)\b.{0,30}\bif\b",
+    re.I | re.S,
+)
+_HANDOFF_OFFER = re.compile(
+    r"\b(?:would you like|do you want|shall I|should I|can I|may I|want me to)\b.{0,80}"
+    r"\b(?:connect|transfer|escalat\w*|hand|human|person|team member|agent|specialist)\b[^?]*\?",
+    re.I | re.S,
+)
+ACCEPT_HANDOFF = "Yes, please connect me to a person."
+
+
+def clean(text: str) -> str:
+    """Drop a speaker label the simulator copied, and anything it wrote for the agent."""
+    return _OTHER_SPEAKER.sub("", _LABEL.sub("", text)).strip()
+
+
+def accepts_handoff(scenario: Scenario, transcript: Sequence[SimulatorTurn]) -> bool:
+    """A customer whose goal asks for a person on failure says yes when one is offered."""
+    last = transcript[-1] if transcript else None
+    return bool(
+        last is not None
+        and last.role == "agent"
+        and _CONDITIONAL_HANDOFF.search(scenario.goal)
+        and _HANDOFF_OFFER.search(last.text)
+    )
+
+
 def _same(text: str) -> str:
     return re.sub(r"\W+", " ", text.lower()).strip()
 
@@ -157,10 +192,23 @@ class LLMUserSimulator:
 
     def next_message(self, scenario: Scenario, transcript: Sequence[SimulatorTurn]) -> str | None:
         earlier = [_same(t.text) for t in transcript if t.role == "user"]
+        if protocol.at_least("2.2"):
+            if scenario.customer_replies:
+                # A scripted customer: exactly these messages, then it leaves.
+                sent = len(earlier) - 1
+                return (
+                    scenario.customer_replies[sent]
+                    if sent < len(scenario.customer_replies)
+                    else None
+                )
+            if accepts_handoff(scenario, transcript):
+                return ACCEPT_HANDOFF
         must_go_on = len(earlier) < needed_turns(scenario)
         if not must_go_on and self._settled(scenario, transcript, len(earlier)):
             return None
         text = self._ask(system_prompt(scenario), render(transcript))
+        if protocol.at_least("2.2"):
+            text = clean(text)
         if not text or STOP_TOKEN in text:
             return CARRY_ON if must_go_on else None
         # Saying the same thing a third time gets no further.

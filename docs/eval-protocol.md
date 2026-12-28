@@ -1,4 +1,4 @@
-# Eval protocol 2.1
+# Eval protocol 2.1 (2.2 prepared)
 
 How a guarded-versus-baseline result is produced, and what may be said about it. The version
 lives in `evals/protocol.py`; every report records it with a list of its deviations. **A report
@@ -95,6 +95,8 @@ versions are not compared; the regression gate refuses to.
 | 1.0 | 2026-12-21 | First version |
 | 2.0 | 2026-12-22 | Outcomes no longer read from policy decisions, which the baseline never logs: under 1.0 it could not pass 11 of the 25 regression scenarios even by behaving correctly. False claims to the customer fail a trial. Both agents are told the date. For the guarded system, an unrelated denied proposal no longer changes the outcome, but it now has to tell the customer about a denial |
 | 2.1 | 2026-12-22 | The customer knows its real details and leaves once its request is settled; under 2.0, 59 of 75 screening chats ran to the turn limit. Handoff priority no longer decides a trial. The reply check ignores refundable balances, accepts that cancelling returns the payment, and catches invented priority changes. A reply that writes a tool call as text settles nothing, so the customer doesn't leave as if it had been done. No scenario changed. Added on 2026-12-25, before any 2.1 result: the last rule, and a model-selection rule for screens ([model-evaluation.md](model-evaluation.md)) |
+
+| 2.2 | 2026-12-27 | **Prepared, not yet run.** Select with `PSA_EVAL_PROTOCOL=2.2`; the default stays 2.1, and every 2.1 code path is unchanged. Written before any 2.2 result. The simulated customer: drops a speaker label it copied ("You (customer):") and any line it wrote for the agent; sends a scenario's `customer_replies` verbatim and then leaves; and, when its goal asks for a person if something fails, says yes to an offered handoff instead of leaving. Benchmark overlay `evals/benchmark/protocol-2.2/` replaces 26 scenarios by ID, changing only wording and scripted replies: 18 reminder requests now say they are follow-ups, and 8 verification scenarios script the customer's attempts as their goals describe. Scoring is unchanged. Results are not compared with 2.1 |
 
 The same release changed what agents see. Both get the signed-in customer's ID filled in for store credit, and dollar amounts beside cents in tool results. The guarded agent also holds a request that alters one just refused until the customer has replied. The baseline has no refusals to act on, so this is part of the enforcement being measured.
 

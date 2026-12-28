@@ -92,6 +92,7 @@ these to its cause; none was a wrong policy decision. Customers, orders and paym
 
 - **Working:** the platform, console and test suites, using simulated or test-mode payments.
 - **Measured with one model:** guarded against prompt-only on all 161 scenarios with `qwen3:8b` and simulated customers ([report](docs/evaluations/qwen3-8b-protocol-2.1/README.md), [model choice](docs/model-evaluation.md)). Other models and real customers are not tested yet.
+- **Fixed, not yet re-measured:** the causes of the missed false-refusal and escalation targets found in the [audit](docs/evaluations/qwen3-8b-protocol-2.1/README.md#follow-up-reliability-phase), tested with scripted agents. A regression run with the model is pending.
 - **Not proven live:** the Shopify integration has only run against a simulated store.
 - **Blocked on purpose:** live payment keys and live stores. See the [go-live checklist](docs/going-live.md).
 

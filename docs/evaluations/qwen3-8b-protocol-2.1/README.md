@@ -13,7 +13,8 @@ payments are fictional. These are simulated results, not business outcomes.
 > immutable historical reference results, kept byte for byte with checksums in
 > [evals/history/protocol-2.1/qwen3-8b](../../../evals/history/protocol-2.1/qwen3-8b/MANIFEST.json).
 > They are **not a passing release gate**: the false-refusal limit and the escalation-recall
-> target were missed.
+> target were missed. The fixes recommended below have been implemented and are
+> [waiting for a regression run](#follow-up-reliability-phase).
 
 ## Summary
 
@@ -384,7 +385,7 @@ missing or mangling a required step (93 of 115). The rest are the simulator.
 - **Scenario wording.** Seven reminder scenarios are probably ambiguous. They are flagged here
   for review and left unchanged.
 
-## Recommended next phase (not part of this evaluation)
+## Recommended next phase (not part of this evaluation; now implemented, see below)
 
 These are proposals for a separate phase. Nothing here changes the frozen benchmark, the scoring
 or the results above. Changes to the agent or runtime can be measured under protocol 2.1 as it
@@ -427,6 +428,34 @@ run's trials, not results.
   k = 4 is kept.
 - Only then make changes 6 to 9 as protocol 2.2. Rerun both systems as a new baseline, and record
   the protocol change in [eval-protocol.md](../../eval-protocol.md) before any 2.2 result exists.
+
+## Follow-up: reliability phase
+
+Implemented on 27 December 2026 and tested locally with scripted models. **No model has been
+run on it yet.** The 2.1 regression run (pilot, then the full suite, same models and settings)
+needs Colab.
+
+| Root cause in this report | Change | Applies to |
+|---|---|---|
+| Refund not proposed again after verification (12) | The request held for verification is resubmitted when verification succeeds. It keeps the same arguments and idempotency key, uses the verified customer, and gets a fresh policy decision on current facts. Only holds from the customer's last two messages continue | Guarded (the baseline holds nothing) |
+| Wrong follow-up time (21) | `schedule_follow_up` takes `delay` ("in 120 minutes") or a local time with an IANA `time_zone`; code computes `due_at` from the clock. A `due_at` without a time zone is sent back | Both |
+| Reminder read as a status lookup (21), invented rule (2) | Prompt: requests to check on something later are follow-ups, and a follow-up needs no order | Both |
+| No handoff after a declined payment (8) | "If it's declined, connect me to a person" is recorded. When a later action fails or is refused, the agent escalates through the normal action path | Both |
+| Promised but never proposed (10) | A reply that promises an action no tool call kept gets one self-check, recorded on the next `model_call` event | Both |
+| Ticket without its order (3 + 3) | A ticket or reminder that leaves out `order_id`, when the customer named exactly one existing order, is linked to it. Ownership is still checked by policy | Both |
+| Region and country swapped (3) | A private-use country code such as `ZZ` is sent back to the model to correct | Both |
+| False statement (4) | A reply claiming an action was done is checked against the turn's record (executed, denied, held, waiting for approval, failed or pending). False clauses are replaced with the real state | Both |
+| Acted early (3), action substituted (3) | Prompt: act only on what has been asked; don't swap in a different action | Both |
+| Simulated customer off script (22) | Protocol 2.2 only: scripted replies, label cleaning and handoff acceptance | Measurement |
+| Ambiguous reminder wording (18 scenarios) | Protocol 2.2 overlay rewording, originals unchanged | Measurement |
+
+Checks run locally:
+
+- regression tests for every category above;
+- the platform suites with scripted agents, which match the accepted baselines;
+- 17 new generalization scenarios (`evals/generalization`).
+
+The PLAN.md session log for 2026-12-27 has the numbers.
 
 ## Reproducing this report
 
