@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from collections.abc import Sequence
 from datetime import timedelta
@@ -46,6 +47,10 @@ def test_a_rules_run_makes_offers_and_holds_out_a_share(business: Business) -> N
     held = [r for r in rows if r.holdout]
     treated = [r for r in rows if r.idempotency_key]
     assert held, treated
+    # Exactly the subjects the assignment rule holds out (psa.autonomy.allocation._held_out).
+    for row in rows:
+        seed = f"{objective}|{row.subject_key}".encode()
+        assert row.holdout is (int.from_bytes(hashlib.sha256(seed).digest()[:8]) / 2**64 < 0.3)
     assert {r.option for r in held} == {"none"}
     assert report.results["executed"] == len(treated) == len(business.messages.sent)
     with business.sessions() as db:

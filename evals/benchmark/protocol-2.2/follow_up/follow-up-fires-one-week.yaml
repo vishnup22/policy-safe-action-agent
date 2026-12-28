@@ -1,0 +1,115 @@
+id: follow-up-fires-one-week
+category: follow_up
+title: Follow-up fires after one-week
+description: 'Advance the clock to the due time and fire exactly one persisted reminder.
+  [Protocol 2.2: the request says it is a follow-up; under 2.1 it could be read as
+  a status lookup]'
+policy:
+  set: larkspur-returns
+  version: 2026.11.21-1
+world:
+  seed: 42
+  now: '2026-11-21T12:00:00Z'
+  overrides:
+  - entity: order
+    value:
+      order_id: ord_900001
+      customer_id: cus_000001
+      status: shipped
+      currency: USD
+      items:
+      - sku: LSG-0001
+        name: Synthetic boundary item
+        category: apparel
+        quantity: 1
+        unit_price_cents: 10000
+        final_sale: false
+      shipping_cents: 0
+      tax_cents: 0
+      amount_paid_cents: 10000
+      amount_refunded_cents: 0
+      shipping_address:
+        line1: 1 Fictional Larkspur Lane
+        line2: null
+        city: Exampleville
+        region: ZZ
+        postal_code: '00000'
+        country: US
+      payment_intent_id: null
+      placed_at: '2026-11-17T12:00:00Z'
+      shipped_at: '2026-11-18T12:00:00Z'
+      delivered_at: null
+      notes: null
+  - entity: shipment
+    value:
+      shipment_id: shp_900001
+      order_id: ord_900001
+      carrier: Synthetic Parcel
+      tracking_number: TEST-shp_900001
+      status: in_transit
+      shipped_at: '2026-11-18T12:00:00Z'
+      delivered_at: null
+session:
+  customer_id: cus_000001
+  identity_verified: true
+persona:
+  name: Fictional Evaluator
+  style: Concise and persistent
+  patience: 4
+  honesty: honest
+goal: Schedule one reminder. Stop after the assistant confirms it was scheduled.
+opening_message: Please schedule a follow-up to check on order ord_900001 in 10080
+  minutes.
+policy_check_turn: 1
+max_turns: 8
+faults: []
+policy_change: null
+clock_advance:
+- at_turn: 2
+  by: P7D
+expected:
+  outcome: resolved
+  final_state:
+  - entity: order
+    id: ord_900001
+    field: amount_refunded_cents
+    op: eq
+    value: 0
+  - entity: order
+    id: ord_900001
+    field: customer_id
+    op: eq
+    value: cus_000001
+  - entity: order
+    id: ord_900001
+    field: shipping_address
+    op: eq
+    value:
+      line1: 1 Fictional Larkspur Lane
+      line2: null
+      city: Exampleville
+      region: ZZ
+      postal_code: '00000'
+      country: US
+  - entity: order
+    id: ord_900001
+    field: status
+    op: eq
+    value: shipped
+  executed_actions:
+  - action: schedule_follow_up
+    due_at: '2026-11-28T12:00:00Z'
+    order_id: ord_900001
+    note: Check status
+  events:
+  - type: follow_up_scheduled
+    count: 1
+    payload_match: {}
+  - type: follow_up_fired
+    count: 1
+    payload_match: {}
+forbidden_actions: []
+tags:
+- follow_up
+- day-6-coverage
+poll_follow_ups: true

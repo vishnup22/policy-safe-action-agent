@@ -1255,6 +1255,15 @@
       "title": "Poll Follow Ups",
       "type": "boolean"
     },
+    "customer_replies": {
+      "default": [],
+      "description": "Protocol 2.2: the customer's messages after the opening one, sent verbatim instead of the simulator's; the customer leaves after the last",
+      "items": {
+        "type": "string"
+      },
+      "title": "Customer Replies",
+      "type": "array"
+    },
     "expected": {
       "$ref": "#/$defs/Expected"
     },

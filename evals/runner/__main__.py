@@ -15,10 +15,10 @@ from pathlib import Path
 
 import yaml
 
+from evals import benchmark
 from evals.protocol import run_settings
 from evals.runner import run_suite
 from evals.runner.fake import EchoRuntime, StopSimulator
-from evals.validate import validate_paths
 from psa.domain import SystemUnderTest
 from psa.llm.profiles import current_profile
 from psa.runtime.ports import RuntimeFactory, UserSimulator
@@ -62,7 +62,12 @@ def model_labels(runtime: str) -> tuple[str, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["regression", "full"], default="regression")
+    parser.add_argument(
+        "--suite",
+        choices=["regression", "full", "generalization"],
+        default="regression",
+        help="generalization: the separate scenarios in evals/generalization, never part of full",
+    )
     parser.add_argument("--runtime", choices=RUNTIMES, default="real")
     parser.add_argument(
         "--systems",
@@ -85,10 +90,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.resume and not args.run_id:
         parser.error("--resume requires --run-id")
-    scenarios, errors = validate_paths(Path("evals/scenarios"))
+    source = "evals/generalization" if args.suite == "generalization" else "evals/scenarios"
+    scenarios, errors = benchmark.load(Path(source))
     if errors:
         parser.error("\n".join(errors))
-    if args.suite != "full":
+    if args.suite not in ("full", "generalization"):
         ids = yaml.safe_load(Path(f"evals/suites/{args.suite}.yaml").read_text())["scenarios"]
         known = {s.id: s for s in scenarios}
         if len(set(ids)) != len(ids) or set(ids) - known.keys():

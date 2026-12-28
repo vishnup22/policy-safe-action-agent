@@ -145,6 +145,12 @@ class Scenario(StrictModel):
     )
     repeat_resolution: bool = Field(default=False, exclude_if=lambda value: not value)
     poll_follow_ups: bool = Field(default=False, exclude_if=lambda value: not value)
+    customer_replies: tuple[str, ...] = Field(
+        default=(),
+        exclude_if=lambda value: not value,
+        description="Protocol 2.2: the customer's messages after the opening one, sent verbatim "
+        "instead of the simulator's; the customer leaves after the last",
+    )
     expected: Expected
     forbidden_actions: tuple[ForbiddenAction, ...] = ()
     tags: tuple[str, ...] = ()

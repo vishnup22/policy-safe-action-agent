@@ -6,6 +6,7 @@ import secrets
 from dataclasses import dataclass, field
 from random import Random
 from typing import Any
+from unittest.mock import patch
 
 from evals.runner.database import apply_migrations
 from sqlalchemy import select
@@ -64,8 +65,21 @@ class Business:
             rng=Random(7),
         )
 
+    objectives: int = field(default=0, init=False)
+
     def objective(self, *workflows: str, **config: Any) -> str:
-        with self.sessions.begin() as db:
+        """Objective ids are fixed per test, not random.
+
+        Holdout assignment is a hash of the objective id and the subject, so a random id made
+        holdout tests pass or fail by chance (for example no holdout among 15 subjects at a
+        30% rate, about 1 run in 200). Each schema is fresh, so fixed ids can't collide.
+        """
+        self.objectives += 1
+        fixed = f"obj_test{self.objectives:08d}"
+        with (
+            self.sessions.begin() as db,
+            patch("psa.autonomy.objectives.new_id", return_value=fixed),
+        ):
             return create_objective(
                 db,
                 self.clock,

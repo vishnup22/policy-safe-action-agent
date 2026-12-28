@@ -42,6 +42,19 @@ What each step guarantees:
 | Unknown result | A timeout leaves the change `pending`, blocks other changes to that record, and is looked up by key before anything is sent again |
 | Event log | A trigger refuses updates and deletes. Replaying a decision from its recorded facts must give the same result |
 
+### Around the agent's proposals
+
+Code in `agent/` keeps what the model writes and says in step with the record. It does this the
+same way for the guarded and the baseline agent, and never decides anything that policy decides.
+
+| Step | What it does |
+|---|---|
+| Arguments (`arguments.py`) | Works out a follow-up's time from `delay` or a local time and time zone. Links a ticket or reminder to the one existing order the customer named (policy still checks ownership). Sends back a private-use country code such as `ZZ` |
+| Held request (guarded) | When verification succeeds, the one request held for it in the customer's last two messages is proposed again with the same arguments and idempotency key, and policy decides it afresh. If several different requests are waiting, none is resubmitted and the model asks the customer which one to make |
+| Standing handoff | "If it's declined, connect me to a person": after a later failure or refusal, `escalate_to_human` goes through `ActionService` like any action |
+| Self-check | A reply that promises or claims an action no tool call or earlier execution supports goes back to the model once. The note is recorded on the next `model_call` event |
+| Outcome check | A reply that says an action was done is compared with the turn's record. False clauses are replaced with the real state: denied, waiting for verification or approval, failed, or still pending |
+
 ## Packages
 
 | Package | Responsibility | May depend on |
