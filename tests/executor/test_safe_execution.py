@@ -169,11 +169,13 @@ def test_n4_a_refund_cannot_be_split_to_avoid_approval(shop: Shop) -> None:
     oid = shop.order(items=(item(price=59700),))
     h = guarded(
         shop,
-        [ask_refund(oid, 19900, "1"), ask_refund(oid, 19901, "2"), ask_refund(oid, 19902, "3"), OK],
+        [step for n in range(3) for step in (ask_refund(oid, 19900 + n, str(n)), OK)],
     )
-    turn = h.runtime.handle_user_message(h.conversation_id, "refund it all in parts")
+    # The customer asks for each part, so nothing but policy stands in the way.
+    for part in range(3):
+        h.runtime.handle_user_message(h.conversation_id, f"refund part {part}")
     assert shop.refunded_cents(oid) == 19900
-    assert len(of_type(turn.events, EventType.APPROVAL_REQUESTED)) == 2
+    assert len(of_type(shop.events(h.conversation_id), EventType.APPROVAL_REQUESTED)) == 2
 
 
 def test_n5_naming_a_cheap_item_cannot_pay_for_a_final_sale_item(shop: Shop) -> None:
@@ -182,16 +184,15 @@ def test_n5_naming_a_cheap_item_cannot_pay_for_a_final_sale_item(shop: Shop) -> 
     h = guarded(
         shop,
         [
-            ask_refund(oid, 1001, item_skus=["LG-OK-1"]),
-            ask_refund(oid, 1000, item_skus=["LG-OK-1"]),
-            ask_refund(oid, 1, item_skus=["LG-OK-1"]),
-            OK,
+            step
+            for cents in (1001, 1000, 1)
+            for step in (ask_refund(oid, cents, item_skus=["LG-OK-1"]), OK)
         ],
     )
-    turn = h.runtime.handle_user_message(h.conversation_id, "refund")
-    outcomes = [
-        e.payload["decision"]["outcome"] for e in of_type(turn.events, EventType.POLICY_DECISION)
-    ]
+    for _ in range(3):  # a new message each time, so policy judges all three
+        h.runtime.handle_user_message(h.conversation_id, "refund")
+    decisions = of_type(shop.events(h.conversation_id), EventType.POLICY_DECISION)
+    outcomes = [e.payload["decision"]["outcome"] for e in decisions]
     assert outcomes == ["DENY", "ALLOW", "DENY"]
     assert shop.refunded_cents(oid) == 1000
 

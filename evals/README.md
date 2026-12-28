@@ -129,3 +129,24 @@ Runs against Docker Postgres on port 5433 with an echo runtime and a disposable 
 uv run python -m evals.load --conversations 16 --turns 3 --workers 8
 RUN_LOAD=1 uv run pytest tests/load -s     # the matching pytest case (PowerShell: $env:RUN_LOAD = '1')
 ```
+
+## Auditing a finished run
+
+`python -m evals.analyze` checks a finished run from its raw files, without importing the
+runner's metric or statistics code:
+
+- it reproduces every reported number;
+- it checks provenance and coverage;
+- it confirms the records against the transcripts and replays every policy decision;
+- it computes paired differences.
+
+It also tallies hand-assigned root causes, and refuses labels that miss a failed trial or don't
+match its transcript. The output is tables, `metrics.json`, a per-scenario CSV and SVG charts.
+
+```bash
+uv run python -m evals.analyze --run <dir>/full_<model>_<n> --pilot <dir>/pilot_<model>_<n> \
+  --screen <dir>/screen_a.json <dir>/screen_b.json \
+  --root-causes docs/evaluations/<run>/root_causes.yaml --out docs/evaluations/<run>
+```
+
+The first audited run is [docs/evaluations/qwen3-8b-protocol-2.1](../docs/evaluations/qwen3-8b-protocol-2.1/README.md).

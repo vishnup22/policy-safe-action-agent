@@ -24,5 +24,13 @@ def args_schema(spec: ActionSpec) -> dict[str, Any]:
     schema: dict[str, Any] = _inline(raw, raw.get("$defs", {}))
     schema["properties"].pop("action", None)
     schema["required"] = [r for r in schema.get("required", []) if r != "action"]
+    if spec.session_customer is not None:
+        schema["required"] = [r for r in schema["required"] if r != spec.session_customer]
+        schema["properties"][spec.session_customer]["description"] = (
+            "Leave out: the signed-in customer is used. Never guess an id."
+        )
+    for name, prop in schema["properties"].items():
+        if name.endswith("_cents"):
+            prop.setdefault("description", "Integer cents: $100.00 is 10000.")
     schema.pop("description", None)  # internal docstrings aren't for the model
     return schema

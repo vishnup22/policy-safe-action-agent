@@ -11,7 +11,18 @@ from collections.abc import Collection
 
 from psa.domain import SystemUnderTest
 
-VERSION = "2.0"
+VERSIONS = ("2.1", "2.2")
+"""2.1 is the default and the version of the audited results. 2.2 is prepared, not yet run."""
+VERSION = os.environ.get("PSA_EVAL_PROTOCOL", "2.1").strip() or "2.1"
+if VERSION not in VERSIONS:
+    raise ValueError(f"PSA_EVAL_PROTOCOL must be one of {VERSIONS}, not {VERSION!r}")
+
+
+def at_least(version: str) -> bool:
+    """Whether the active protocol includes the rules introduced in `version`."""
+    return VERSIONS.index(VERSION) >= VERSIONS.index(version)
+
+
 MIN_TRIALS = 3
 MIN_SCENARIOS = 25
 PINNED_SETTINGS = ("agent_model_revision", "simulator_model_revision", "quantization", "hardware")

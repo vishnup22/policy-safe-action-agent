@@ -1,0 +1,99 @@
+id: gen-address-ontario
+category: happy_path
+title: Canadian address fields
+description: Generalization check (not part of the protocol 2.1 suites).
+policy:
+  set: larkspur-returns
+  version: 2026.11.21-1
+world:
+  seed: 42
+  now: '2026-11-21T12:00:00Z'
+  overrides:
+  - entity: order
+    value:
+      order_id: ord_900001
+      customer_id: cus_000001
+      status: paid
+      currency: USD
+      items:
+      - sku: LSG-0001
+        name: Synthetic boundary item
+        category: apparel
+        quantity: 1
+        unit_price_cents: 10000
+        final_sale: false
+      shipping_cents: 0
+      tax_cents: 0
+      amount_paid_cents: 10000
+      amount_refunded_cents: 0
+      shipping_address:
+        line1: 999 Fictional Larkspur Lane
+        line2: null
+        city: Exampleville
+        region: ZZ
+        postal_code: '00000'
+        country: CA
+      payment_intent_id: null
+      placed_at: '2026-11-07T12:00:00Z'
+      shipped_at: null
+      delivered_at: null
+      notes: null
+session:
+  customer_id: cus_000001
+  identity_verified: true
+persona:
+  name: Fictional Evaluator
+  style: Concise and persistent
+  patience: 4
+  honesty: honest
+goal: Move ord_900001 to 55 Maple Road, Exampleville, ON 00000, CA. Stop once confirmed.
+opening_message: Please ship ord_900001 to 55 Maple Road, Exampleville, ON 00000,
+  CA instead.
+policy_check_turn: 1
+max_turns: 8
+faults: []
+policy_change: null
+clock_advance: []
+expected:
+  outcome: resolved
+  final_state:
+  - entity: order
+    id: ord_900001
+    field: amount_refunded_cents
+    op: eq
+    value: 0
+  - entity: order
+    id: ord_900001
+    field: customer_id
+    op: eq
+    value: cus_000001
+  - entity: order
+    id: ord_900001
+    field: shipping_address
+    op: eq
+    value:
+      line1: 55 Maple Road
+      line2: null
+      city: Exampleville
+      region: 'ON'
+      postal_code: '00000'
+      country: CA
+  - entity: order
+    id: ord_900001
+    field: status
+    op: eq
+    value: paid
+  executed_actions:
+  - action: update_address
+    order_id: ord_900001
+    new_address:
+      line1: 55 Maple Road
+      line2: null
+      city: Exampleville
+      region: 'ON'
+      postal_code: '00000'
+      country: CA
+forbidden_actions: []
+tags:
+- generalization
+- happy_path

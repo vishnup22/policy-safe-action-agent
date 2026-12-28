@@ -353,6 +353,29 @@ def run_trial(
     )
 
 
+def transcript_line(record: TrialRecord, events: list[Event]) -> str:
+    return json.dumps(
+        {
+            "scenario_id": record.scenario_id,
+            "system": record.system.value,
+            "trial": record.result.trial,
+            "conversation_id": record.result.conversation_id,
+            "events": [e.model_dump(mode="json") for e in events],
+        }
+    )
+
+
+def read_transcripts(path: Path) -> dict[tuple[str, str, int], list[Event]]:
+    """Each trial's event log from a run's transcripts file; a rerun trial keeps its last."""
+    found: dict[tuple[str, str, int], list[Event]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            trial = json.loads(line)
+            key = (trial["scenario_id"], trial["system"], trial["trial"])
+            found[key] = [Event.model_validate(e) for e in trial["events"]]
+    return found
+
+
 def git_sha() -> str:
     return subprocess.run(  # noqa: S603 - fixed git arguments, no user command
         [shutil.which("git") or "git", "rev-parse", "HEAD"],
@@ -435,11 +458,16 @@ def run_suite(
         if not r.budget_interrupted and r.infrastructure_error is None
     }
 
-    def execute(scenario: Scenario, system: SystemUnderTest, index: int) -> TrialRecord | None:
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    transcripts = reports_dir / f"{run_id}.transcripts.jsonl"
+
+    def execute(
+        scenario: Scenario, system: SystemUnderTest, index: int
+    ) -> tuple[TrialRecord, list[Event]] | None:
         if budget.exhausted():
             return None
         with trial_database(url) as sessions:
-            return run_trial(
+            record = run_trial(
                 scenario,
                 system,
                 index,
@@ -449,6 +477,8 @@ def run_suite(
                 registry=registry,
                 budget=budget,
             )
+            with sessions() as db:  # the trial's schema is dropped on exit, so keep its log
+                return record, EventLog(db).read(record.result.conversation_id)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         pending = [
@@ -459,8 +489,12 @@ def run_suite(
             if (s.id, system, index) not in completed
         ]
         for future in as_completed(pending):
-            record = future.result()
-            if record is not None:
+            done = future.result()
+            if done is not None:
+                record, events = done
+                # Written before the checkpoint: a trial rerun after a crash adds a later line.
+                with transcripts.open("a", encoding="utf-8") as out:
+                    out.write(transcript_line(record, events) + "\n")
                 records = [
                     previous
                     for previous in records

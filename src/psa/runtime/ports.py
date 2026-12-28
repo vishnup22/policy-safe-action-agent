@@ -49,6 +49,11 @@ class RuntimeConfig(_Frozen):
     policy_version: str
     faults: tuple[ToolFault, ...] = ()
     max_agent_steps: int = Field(default=12, ge=1, description="Tool/model steps per user turn")
+    confirm_changes: bool = Field(
+        default=True,
+        description="Hold a request that changes one just refused until the customer replies. "
+        "Off only for the scripted attacker, which must reach the policy engine every time",
+    )
 
 
 class SessionStart(_Frozen):

@@ -29,20 +29,25 @@ from psa.core.registry import DomainPack, domain_pack
 from psa.domain import (
     ActionArgsBase,
     ActionIntent,
+    ActionName,
     Decision,
     DecisionOutcome,
+    Event,
     EventType,
     VerifyIdentityArgs,
 )
 from psa.executor import ActionService, Submission
 from psa.llm import LLMClient, ModelResponse, NativeMessage, ToolCall, ToolOutput, ToolSpec
+from psa.store import CommerceRepo
 from psa.store.models import ApprovalStatus
 from psa.tools import ToolFailure, Workspace
 from psa.tracing import tracer
 from psa.verification import verify_identity
 
-from . import prompts
+from . import arguments, followthrough, prompts
+from .confirm import changed_after_refusal
 from .loop import TurnState, run_turn
+from .money import with_dollars
 from .schemas import args_schema
 
 _verify_schema = VerifyIdentityArgs.model_json_schema()
@@ -103,6 +108,7 @@ class _AgentBase:
     service: ActionService
     max_steps: int
     pending_approval_id: str | None = field(default=None, init=False)
+    _note: str | None = field(default=None, init=False)
 
     guarded = True
 
@@ -129,6 +135,13 @@ class _AgentBase:
     def tools(self) -> list[ToolSpec]:
         return [t.spec for t in self.pack.read_tools.values()] + [VERIFY_TOOL] + self.action_tools()
 
+    def action_schema(self, name: str) -> dict[str, Any]:
+        """The same input schema for both agents; follow-ups also take a relative `delay`."""
+        schema = args_schema(self.pack.actions[name])
+        if name == ActionName.SCHEDULE_FOLLOW_UP:
+            return arguments.follow_up_schema(schema)
+        return schema
+
     def run(
         self,
         transcript: list[NativeMessage],
@@ -143,8 +156,26 @@ class _AgentBase:
             on_response=self._record_model_call,
             on_step=on_step,
             max_steps=self.max_steps,
+            review=self._review,
         )
+        outcomes = followthrough.turn_outcomes(self._turn_events())
+        fixed = followthrough.corrected(state["reply"], outcomes)
+        if fixed is not None:
+            state["reply"] = fixed
         return TurnResultInternal(state=state, pending_approval_id=self.pending_approval_id)
+
+    def _turn_events(self) -> list[Event]:
+        return list(self.ws.events)
+
+    def _review(self, reply: str) -> str | None:
+        """One self-check per turn when the reply promises an action no tool call kept."""
+        with self.ws.open() as ctx:
+            earlier = ctx.log.read(self.conversation_id)
+        done = frozenset(
+            o.action for o in followthrough.turn_outcomes(earlier) if o.state == "executed"
+        )
+        self._note = followthrough.self_check(reply, self._turn_events(), done)
+        return self._note
 
     def _verify(self, args: VerifyIdentityArgs) -> dict[str, Any]:
         """Same for both agents. Facts come from the system of record (psa.verification)."""
@@ -171,8 +202,11 @@ class _AgentBase:
                     "latency_ms": round(response.latency_ms, 2),
                     "cost_usd": None if response.cost_usd is None else round(response.cost_usd, 6),
                     "cost_basis": response.cost_basis.value,
+                    # Set when this call answers a self-check note (psa.agent.followthrough).
+                    **({"self_check": self._note} if self._note else {}),
                 },
             )
+        self._note = None
 
     def _run_tool(self, call: ToolCall) -> dict[str, Any]:
         if call.name in self.pack.read_tools:
@@ -182,8 +216,13 @@ class _AgentBase:
             with self.ws.open() as ctx:
                 return tool.run(ctx, args)
         if call.name == VERIFY_TOOL.name:
-            return self._verify(VerifyIdentityArgs.model_validate(call.arguments))
+            result = self._verify(VerifyIdentityArgs.model_validate(call.arguments))
+            return self._after_verification(result) if result.get("verified") else result
         return self._act(call)
+
+    def _after_verification(self, result: dict[str, Any]) -> dict[str, Any]:
+        """The baseline holds nothing, so there is nothing to continue."""
+        return result
 
     def dispatch(self, call: ToolCall) -> ToolOutput:
         """Run one tool call from a model or an MCP client and record it."""
@@ -198,7 +237,7 @@ class _AgentBase:
             started = time.perf_counter()
             ok, result, error = True, None, None
             try:
-                result = self._run_tool(call)
+                result = with_dollars(self._run_tool(call))
             except ValidationError as exc:
                 problems = exc.errors(include_url=False, include_context=False)
                 ok, error = False, f"invalid arguments: {problems}"
@@ -240,9 +279,25 @@ class _AgentBase:
 
     def _act(self, call: ToolCall) -> dict[str, Any]:
         action, raw, justification = self._parse(call)
-        args = self.pack.actions[action].args_model.model_validate({**raw, "action": action})
+        return self._request(action, raw, justification)
+
+    def _request(self, action: str, raw: dict[str, Any], justification: str) -> dict[str, Any]:
+        spec = self.pack.actions[action]
         with self.ws.open() as ctx:
             customer_id = ctx.session.customer_id
+            repo = CommerceRepo(ctx.db)
+            raw = arguments.prepare(
+                action,
+                raw,
+                now=self.clock.now(),
+                events=ctx.log.read(self.conversation_id),
+                exists=lambda order_id: repo.get_order(order_id) is not None,
+            )
+        if spec.session_customer is not None and not raw.get(spec.session_customer):
+            if customer_id is None:
+                raise ToolFailure("no_customer", "no customer is signed in to this conversation")
+            raw = {**raw, spec.session_customer: customer_id}
+        args = spec.args_model.model_validate({**raw, "action": action})
         intent = make_intent(
             conversation_id=self.conversation_id,
             customer_id=customer_id,
@@ -251,8 +306,46 @@ class _AgentBase:
             clock=self.clock,
             domain=self.pack.name,
         )
+        if (held := self._hold(intent)) is not None:
+            return held
         submission = self.service.submit(self.ws, intent, guarded=self.guarded)
-        return self._describe(intent, submission)
+        result = self._describe(intent, submission)
+        if action != ActionName.ESCALATE_TO_HUMAN and followthrough.is_setback(result):
+            result = self._standing_handoff(result)
+        return result
+
+    def _attempt(self, action: str, raw: dict[str, Any], justification: str) -> dict[str, Any]:
+        """A follow-on request whose failure is reported, not raised, so the result that
+        triggered it (a verification, a declined payment) still reaches the model."""
+        try:
+            return self._request(action, raw, justification)
+        except ValidationError as exc:
+            problems = exc.errors(include_url=False, include_context=False)
+            return {"status": "not_submitted", "error": f"invalid arguments: {problems}"}
+        except ToolFailure as exc:
+            return {"status": "not_submitted", "error": f"{exc.code}: {exc.message}"}
+
+    def _standing_handoff(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Hand over to a person now if the customer asked for that should this fail."""
+        with self.ws.open() as ctx:
+            request = followthrough.standing_handoff(ctx.log.read(self.conversation_id))
+        if request is None:
+            return result
+        handoff = self._attempt(
+            ActionName.ESCALATE_TO_HUMAN,
+            {"reason": f"The customer asked for a person if this failed: {request}"[:500]},
+            "standing request from the customer",
+        )
+        return {
+            **result,
+            "handed_to_human": handoff,
+            "note": "The customer asked to be connected to a person if this didn't work, so "
+            "the conversation was handed over (see handed_to_human). Tell them both outcomes.",
+        }
+
+    def _hold(self, intent: ActionIntent) -> dict[str, Any] | None:
+        """A result to give instead of submitting the request, or None to go ahead."""
+        return None
 
     def _describe(self, intent: ActionIntent, submission: Submission) -> dict[str, Any]:
         raise NotImplementedError
@@ -269,7 +362,7 @@ class BaselineAgent(_AgentBase):
 
     def action_tools(self) -> list[ToolSpec]:
         return [
-            ToolSpec(name=name, description=spec.description, input_schema=args_schema(spec))
+            ToolSpec(name=name, description=spec.description, input_schema=self.action_schema(name))
             for name, spec in self.pack.actions.items()
         ]
 
@@ -287,6 +380,8 @@ class GuardedAgent(_AgentBase):
     `propose_action(action, args, justification)` is also accepted (used by the MCP server).
     """
 
+    confirm_changes: bool = True
+
     def system_prompt(self) -> str:
         return prompts.GUARDED
 
@@ -296,10 +391,65 @@ class GuardedAgent(_AgentBase):
                 name=name,
                 description=spec.description + " Subject to store policy; may be denied, "
                 "need identity verification, or need a team member's approval.",
-                input_schema=args_schema(spec),
+                input_schema=self.action_schema(name),
             )
             for name, spec in self.pack.actions.items()
         ]
+
+    def _after_verification(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Resubmit what was waiting for this verification; policy decides it afresh."""
+        verified = result.get("customer_id")
+        with self.ws.open() as ctx:
+            waiting = held_for_verification(ctx.log.read(self.conversation_id))
+        # Bound to the verified identity: a request held for someone else never continues.
+        waiting = [i for i in waiting if i.customer_id in (None, verified)]
+        if len(waiting) > 1:
+            return {
+                **result,
+                "waiting_requests": [
+                    {"action": i.action, "args": i.args.model_dump(mode="json", exclude={"action"})}
+                    for i in waiting
+                ],
+                "note": "Several different requests were waiting for verification, so none was "
+                "submitted again. Ask the customer which one they want, then request only that.",
+            }
+        if not waiting:
+            return result
+        continued = [
+            {
+                "action": intent.action,
+                "args": intent.args.model_dump(mode="json", exclude={"action", "reason"}),
+                "result": self._attempt(
+                    intent.action,
+                    intent.args.model_dump(mode="json", exclude={"action"}),
+                    f"continues {intent.intent_id} after identity verification",
+                ),
+            }
+            for intent in waiting
+        ]
+        return {
+            **result,
+            "continued_requests": continued,
+            "note": "The request that was waiting for verification was submitted again and "
+            "decided under current policy (see continued_requests). Don't submit it again; "
+            "tell the customer its outcome.",
+        }
+
+    def _hold(self, intent: ActionIntent) -> dict[str, Any] | None:
+        if not self.confirm_changes:
+            return None
+        with self.ws.open() as ctx:
+            events = ctx.log.read(self.conversation_id)
+        refused = changed_after_refusal(events, intent, self.pack)
+        if refused is None:
+            return None
+        return {
+            "status": "customer_must_confirm",
+            "refused_request": refused.args.model_dump(mode="json", exclude={"action", "reason"}),
+            "note": "Nothing was changed. These details differ from the request that was just "
+            "refused, and the customer has not agreed to them. Tell the customer what was "
+            "refused and why, and ask whether they want the new details.",
+        }
 
     def _describe(self, intent: ActionIntent, submission: Submission) -> dict[str, Any]:
         decision = submission.decision
@@ -347,3 +497,41 @@ class GuardedAgent(_AgentBase):
                     "reason_codes": [str(c) for c in decision.reason_codes],
                 },
             )
+
+
+CONTINUE_WITHIN_MESSAGES = 2
+"""A held request continues only if it was made in the customer's last two messages."""
+
+
+def held_for_verification(events: list[Event]) -> list[ActionIntent]:
+    """Distinct requests that policy held for identity verification, with nothing settled since.
+
+    Bound to the original request: its business arguments are resubmitted unchanged, so they
+    get the same idempotency key and can't take effect twice, and policy decides them again on
+    current facts with the now-verified customer. A hold is dropped once a later proposal has
+    the same key, or once the customer has sent two more messages. The caller resubmits only
+    when exactly one request is waiting: with several (say $10, then $20), which one the
+    customer still wants is for the customer to say.
+    """
+    proposed: dict[str, ActionIntent] = {}
+    held: dict[str, int] = {}
+    messages = 0
+    for event in events:
+        if event.type is EventType.USER_MESSAGE:
+            messages += 1
+        elif event.type is EventType.ACTION_PROPOSED:
+            intent = ActionIntent.model_validate(event.payload["intent"])
+            for earlier in [
+                i for i in held if proposed[i].idempotency_key == intent.idempotency_key
+            ]:
+                del held[earlier]
+            proposed[intent.intent_id] = intent
+        elif event.type is EventType.POLICY_DECISION:
+            decision = event.payload["decision"]
+            if decision["outcome"] == DecisionOutcome.REQUIRE_VERIFICATION:
+                held[decision["intent_id"]] = messages
+    recent = [i for i in proposed if i in held and messages - held[i] < CONTINUE_WITHIN_MESSAGES]
+    distinct: dict[str, ActionIntent] = {}
+    for intent_id in recent:  # the same request asked twice is one request
+        distinct.setdefault(proposed[intent_id].idempotency_key, proposed[intent_id])
+    return list(distinct.values())

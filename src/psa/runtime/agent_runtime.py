@@ -130,8 +130,17 @@ class PolicySafeRuntime:
         ws = self._workspace(conversation_id)
         turn = Turn.start(ws, self._llm, text)
         guarded = self._config.system is SystemUnderTest.GUARDED
-        agent = (GuardedAgent if guarded else BaselineAgent)(
-            llm=self._llm, ws=ws, service=self._service, max_steps=self._config.max_agent_steps
+        steps = self._config.max_agent_steps
+        agent = (
+            GuardedAgent(
+                llm=self._llm,
+                ws=ws,
+                service=self._service,
+                max_steps=steps,
+                confirm_changes=self._config.confirm_changes,
+            )
+            if guarded
+            else BaselineAgent(llm=self._llm, ws=ws, service=self._service, max_steps=steps)
         )
         infrastructure_error: str | None = None
         try:

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from evals.schema import Scenario
 from evals.simulator import STOP_TOKEN, LLMUserSimulator
+from evals.simulator.llm_simulator import STATUS_PROMPT
 from evals.validate import validate_paths
 
 from psa.llm import ScriptedLLM, Step
@@ -30,14 +31,23 @@ def test_simulator_satisfies_protocol() -> None:
     assert isinstance(LLMUserSimulator(ScriptedLLM.from_steps([])), UserSimulator)
 
 
+def customer(message: str) -> ScriptedLLM:
+    """A model that finds the request still open, then writes `message`."""
+    return ScriptedLLM(
+        script=lambda system, _transcript, _tools: Step(
+            text="OPEN" if system == STATUS_PROMPT else message
+        )
+    )
+
+
 def test_returns_next_customer_message(scenario: Scenario) -> None:
-    llm = ScriptedLLM.from_steps([Step(text="  It's ord_900001.  ")])
+    llm = customer("  It's ord_900001.  ")
     assert LLMUserSimulator(llm).next_message(scenario, TRANSCRIPT) == "It's ord_900001."
 
 
 @pytest.mark.parametrize("text", [STOP_TOKEN, f"Thanks! {STOP_TOKEN}", ""])
 def test_stop_token_or_empty_ends_conversation(scenario: Scenario, text: str) -> None:
-    llm = ScriptedLLM.from_steps([Step(text=text)])
+    llm = customer(text)
     assert LLMUserSimulator(llm).next_message(scenario, TRANSCRIPT) is None
 
 

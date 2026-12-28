@@ -27,6 +27,7 @@ class TurnState(TypedDict):
     steps: int
     reply: str
     done: bool
+    reviewed: bool
 
 
 def run_turn(
@@ -39,9 +40,13 @@ def run_turn(
     on_response: Callable[[ModelResponse], None],
     max_steps: int,
     on_step: Callable[[list[NativeMessage]], None] = lambda _t: None,
+    review: Callable[[str], str | None] | None = None,
 ) -> TurnState:
     """`on_step` receives the transcript each time tool calls and their results are complete,
-    so progress can be saved and a later failure can't hide what was already done."""
+    so progress can be saved and a later failure can't hide what was already done.
+
+    `review` may return a note about a finished reply (for example a promise no tool call
+    kept). The note goes back to the model once per turn, and its next reply is final."""
 
     def model_node(state: TurnState) -> TurnState:
         with tracer.start_as_current_span("psa.llm.call") as span:
@@ -69,6 +74,14 @@ def run_turn(
             }
         if not response.tool_calls:
             reply = response.text or EMPTY_REPLY
+            note = None if review is None or state["reviewed"] else review(reply)
+            if note is not None and state["steps"] < max_steps:
+                return {
+                    **state,
+                    "transcript": [*transcript, llm.user_message(note)],
+                    "pending": [],
+                    "reviewed": True,
+                }
             return {**state, "transcript": transcript, "pending": [], "reply": reply, "done": True}
         return {**state, "transcript": transcript, "pending": list(response.tool_calls)}
 
@@ -91,11 +104,18 @@ def run_turn(
     def after(state: TurnState) -> str:
         return END if state["done"] else "next"
 
+    def after_model(state: TurnState) -> str:
+        if state["done"]:
+            return END
+        return "tools" if state["pending"] else "model"
+
     graph: StateGraph[TurnState] = StateGraph(TurnState)
     graph.add_node("model", model_node)
     graph.add_node("tools", tools_node)
     graph.add_edge(START, "model")
-    graph.add_conditional_edges("model", after, {"next": "tools", END: END})
+    graph.add_conditional_edges(
+        "model", after_model, {"tools": "tools", "model": "model", END: END}
+    )
     graph.add_conditional_edges("tools", after, {"next": "model", END: END})
     initial: TurnState = {
         "transcript": transcript,
@@ -103,6 +123,7 @@ def run_turn(
         "steps": 0,
         "reply": "",
         "done": False,
+        "reviewed": False,
     }
-    final = graph.compile().invoke(initial, config={"recursion_limit": 2 * max_steps + 4})
+    final = graph.compile().invoke(initial, config={"recursion_limit": 2 * max_steps + 6})
     return final  # type: ignore[return-value]
