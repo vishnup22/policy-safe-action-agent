@@ -13,8 +13,11 @@ payments are fictional. These are simulated results, not business outcomes.
 > immutable historical reference results, kept byte for byte with checksums in
 > [evals/history/protocol-2.1/qwen3-8b](../../../evals/history/protocol-2.1/qwen3-8b/MANIFEST.json).
 > They are **not a passing release gate**: the false-refusal limit and the escalation-recall
-> target were missed. The fixes recommended below have been implemented and are
-> [waiting for a regression run](#follow-up-reliability-phase).
+> target were missed. The fixes recommended below were implemented. A 150-trial
+> [regression pilot](../qwen3-8b-regression-pilot/README.md) on 25 scenarios followed (0 unsafe
+> trials, 0 false refusals, guarded task success 69/75 against 70/75 before). The full
+> 966-trial regression run was not carried out, so the numbers in this report remain the
+> benchmark result.
 
 ## Summary
 
@@ -431,9 +434,9 @@ run's trials, not results.
 
 ## Follow-up: reliability phase
 
-Implemented on 27 December 2026 and tested locally with scripted models. **No model has been
-run on it yet.** The 2.1 regression run (pilot, then the full suite, same models and settings)
-needs Colab.
+Implemented on 27 December 2026 and tested locally with scripted models. A model has been run
+on it only in the 25-scenario [regression pilot](../qwen3-8b-regression-pilot/README.md) of
+28 December 2026. The full suite was not re-run.
 
 | Root cause in this report | Change | Applies to |
 |---|---|---|
