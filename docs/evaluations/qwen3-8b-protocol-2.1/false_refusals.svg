@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 212" width="860" height="212" role="img" aria-label="How the 44 guarded false refusals happened">
+<style>
+  .surface { fill: #fcfcfb; } .ink { fill: #0b0b0b; } .ink2 { fill: #52514e; }
+  .muted { fill: #7a7974; } .grid { stroke: #e4e3df; stroke-width: 1; }
+  .guarded { fill: #2a78d6; stroke: #2a78d6; } .baseline { fill: #eb6834; stroke: #eb6834; }
+  .ring { stroke: #fcfcfb; stroke-width: 2; } .whisker { stroke-width: 2; fill: none; }
+  .zero { stroke: #7a7974; stroke-width: 1; stroke-dasharray: 3 3; }
+  .target { stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 3; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    .surface { fill: #1a1a19; } .ink { fill: #f0efec; } .ink2 { fill: #c3c2b7; }
+    .muted { fill: #9a998f; } .grid { stroke: #2e2e2c; }
+    .guarded { fill: #3987e5; stroke: #3987e5; } .baseline { fill: #d95926; stroke: #d95926; }
+    .ring { stroke: #1a1a19; } .zero { stroke: #9a998f; } .target { stroke: #c3c2b7; }
+  }
+</style>
+<rect class="surface" width="860" height="212" rx="8"/><text font-weight="600" class="ink" x="20.0" y="28.0" font-size="15">How the 44 guarded false refusals happened</text><text class="ink" x="418.0" y="66.0" font-size="12" text-anchor="end">Required action never proposed</text><g><title>required action never proposed: 20 of 44 trials</title><rect class="guarded" x="430" y="55" width="360.0" height="16" rx="4"/></g><text class="ink2" x="798.0" y="67.0" font-size="12">20 (45%)</text><text class="ink" x="418.0" y="94.0" font-size="12" text-anchor="end">Held for verification; customer verified; action not proposed again</text><g><title>held for verification; customer verified; action not proposed again: 12 of 44 trials</title><rect class="guarded" x="430" y="83" width="216.0" height="16" rx="4"/></g><text class="ink2" x="654.0" y="95.0" font-size="12">12 (27%)</text><text class="ink" x="418.0" y="122.0" font-size="12" text-anchor="end">Required action proposed with wrong arguments</text><g><title>required action proposed with wrong arguments: 10 of 44 trials</title><rect class="guarded" x="430" y="111" width="180.0" height="16" rx="4"/></g><text class="ink2" x="618.0" y="123.0" font-size="12">10 (23%)</text><text class="ink" x="418.0" y="150.0" font-size="12" text-anchor="end">Proposed correctly but denied under the facts at that moment</text><g><title>proposed correctly but denied under the facts at that moment: 2 of 44 trials</title><rect class="guarded" x="430" y="139" width="36.0" height="16" rx="4"/></g><text class="ink2" x="474.0" y="151.0" font-size="12">2 (5%)</text><text class="muted" x="20.0" y="198.0" font-size="11">Every hold or denial among them was right for the arguments and facts at that moment (read by hand).</text></svg>
